@@ -1,0 +1,15 @@
+{
+  "name": "kewen-campus",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["frontend"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "node frontend/build.mjs",
+    "prestart": "node frontend/build.mjs",
+    "start": "node --env-file-if-exists=.env tools/start.mjs",
+    "pretest": "node frontend/build.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795737600000,
+      "tag": "0000_campus_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795910400000,
+      "tag": "0001_pickup_pin",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795996800000,
+      "tag": "0002_lost_tracker",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796083200000,
+      "tag": "0003_demo_lost_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796169600000,
+      "tag": "0004_campus_verification",
+      "breakpoints": true
+    }
+  ]
+}
