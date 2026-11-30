@@ -30,7 +30,7 @@ export function navigationRequest(text) {
   return {destination:mentioned.at(-1)?.item.id??names[0]?.id};
 }
 
-export function setupNavigation({drawRoute,followRoute,markRoutePosition,showGps,stopFollow,overview,restoreMap,hideLost}) {
+export function setupNavigation({drawRoute,followRoute,markRoutePosition,showGps,paintGps,stopFollow,overview,restoreMap,hideLost}) {
   const card=$('nav-card'), form=$('nav-form'), origin=$('nav-origin'), destination=$('nav-destination');
   const status=$('nav-status'), guidance=$('nav-guidance'), controls=$('nav-controls'), locate=$('nav-locate');
   const live=$('nav-live'), preview=$('nav-preview'), external=$('nav-external');
@@ -119,7 +119,7 @@ export function setupNavigation({drawRoute,followRoute,markRoutePosition,showGps
     $('nav-instruction').textContent=instruction;
     $('nav-direction').textContent=instruction.endsWith('左转')?'↰':instruction.endsWith('右转')?'↱':
       instruction==='已到达附近'?'●':'↑';
-    const place=destination.value===pinDestination?'拾获红点附近步道':groupName(byLocation.get(destination.value));
+    const place=destination.value===pinDestination?'拾获红点附近步道':byLocation.get(destination.value)?.name;
     $('nav-distance').textContent=place+' · 剩余约 '+Math.round(route.length-progress)+' 米';
   }
 
@@ -172,7 +172,7 @@ export function setupNavigation({drawRoute,followRoute,markRoutePosition,showGps
     const candidates=position.candidates.filter(({id})=>accessPoints.has(id)).map(({id})=>byLocation.get(id).name);
     if (!position.limited) origin.value=gpsOrigin;
     else if (origin.value===gpsOrigin) origin.value='';
-    status.textContent='定位精度约 '+Math.round(position.radius)+' 米。'+
+    status.textContent='设备定位精度约 '+Math.round(position.radius)+' 米。'+
       (candidates.length?'附近有 '+candidates.join('、')+'。':'')+
       (position.limited?'请手动选起点。':'可用当前位置规划。');
   }
@@ -185,6 +185,7 @@ export function setupNavigation({drawRoute,followRoute,markRoutePosition,showGps
 
   function onLiveFix(position) {
     if (!position?.inside||position.limited) {
+      paintGps(position?.inside&&!position.tooCoarse?position:null);
       status.textContent='定位暂时偏差较大，路线已保留。请选择开阔处确认位置。';
       return;
     }
@@ -193,6 +194,7 @@ export function setupNavigation({drawRoute,followRoute,markRoutePosition,showGps
       status.textContent='正在复核跳动的位置读数…';
       return;
     }
+    paintGps(position);
     const onRoute=nearestProgress(route,position,progress);
     if (!onRoute) return;
     offRouteSamples=onRoute.gap>Math.max(14,position.radius)?offRouteSamples+1:0;
@@ -213,7 +215,7 @@ export function setupNavigation({drawRoute,followRoute,markRoutePosition,showGps
       }
       progress=Math.max(progress-3,onRoute.travelled);
     }
-    status.textContent='设备定位约 '+Math.round(position.radius)+' 米 · '+(follow?'视角沿路前进':'自由观察中');
+    status.textContent='设备定位精度约 '+Math.round(position.radius)+' 米 · '+(follow?'视角沿路前进':'自由观察中');
     if (follow) followRoute(positionAlong(route,progress),routeDirection(route,progress));
     else markRoutePosition([position.x,position.z],routeDirection(route,progress));
     updateGuidance();
@@ -272,6 +274,7 @@ export function setupNavigation({drawRoute,followRoute,markRoutePosition,showGps
     if (mode==='preview') {stopMotion(); status.textContent='路线演示已暂停。'; return;}
     stopMotion();
     mode='preview';
+    paintGps(null);
     progress=0;
     follow=true;
     $('map').removeAttribute('data-inspecting');

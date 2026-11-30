@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校园小助手使用说明</title>
+<style>
+  :root{color-scheme:light;--ink:#1d3b2e;--muted:#4d6458;--line:#ccd9cd;--paper:#f3f6ed;--green:#235b45}
+  *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Microsoft YaHei","PingFang SC",sans-serif}
+  main{width:min(880px,100% - 32px);margin:0 auto;padding:24px 0 48px}
+  header{padding:10px 0 23px;border-bottom:1px solid var(--line)}header p{margin:0;color:var(--muted)}
+  h1{font-size:clamp(30px,5vw,46px);line-height:1.15;margin:7px 0 12px}
+  h2{font-size:23px;margin:0 0 12px}h3{font-size:16px;margin:15px 0 3px}
+  p{margin:0 0 8px}section{margin-top:15px;padding:16px 19px;border:1px solid var(--line);border-radius:9px;background:#fffefa}
+  ol,ul{margin:4px 0 8px;padding-left:1.5em}li+li{margin-top:5px}
+  a{color:var(--green);text-underline-offset:3px}a:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+  .links{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}.links a{padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fffefa;font-weight:650}
+  .flow{font-weight:650;background:#eef4e8;border-radius:6px;padding:8px 11px;margin-bottom:11px}
+  .small{font-size:14px;color:var(--muted)}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{width:28%;min-width:85px}code{font-family:Consolas,monospace}
+  @media(max-width:480px){main{width:calc(100% - 22px)}section{padding:13px}th,td{padding:5px}}
+  @media print{body{background:white}main{width:100%;padding:0}section{break-inside:avoid}.links a{border:0;padding:0}}
+</style>
+</head>
+<body><main>
+<header>
+  <p>科文学院 · 潘安湖校区</p>
+  <h1>校园小助手使用说明</h1>
+  <p>从学生端提交登记或认领，再到值班后台查看处理进度。</p>
+  <nav class="links" aria-label="快速入口">
+    <a href="https://trx1435.github.io/xiaoyuanxiangmu/">评审首页</a>
+    <a href="https://trx1435.github.io/xiaoyuanxiangmu/?lost-map=1&amp;kind=found&amp;demo-role=claimant">打开拾获列表</a>
+    <a href="https://trx1435.github.io/xiaoyuanxiangmu/?pickup-points=1">打开保管点</a>
+    <a href="https://trx1435.github.io/xiaoyuanxiangmu/?view=admin">打开管理后台</a>
+  </nav>
+</header>
+<section>
+  <h2>拾获、认领和归还</h2>
+  <p class="flow">普通物品登记后快领，贵重或重要物品送保管点核验。</p>
+  <ol>
+    <li><strong>捡到物品。</strong> 点「失物查找 → 我捡到了」，填名称、地点和拾获日期，可填同型号参考估值。1000 元及以上、钥匙、证件、手机、耳机等重要物品自动进入核验流程。普通物品填写具体放置位置。</li>
+    <li><strong>普通物品快领。</strong> 通过拾物卡片上的放置说明找到实物，再点「我要领取」并确认已拿到。正式本地版记录领取账号和联系电话。公开评审使用模拟联系方式。</li>
+    <li><strong>贵重物品交付。</strong> 拾获登记可选择或导航到拟设保管点。失主点「申请认领」填写说明，值班员比对私密线索。审核通过后，失主去对应保管点核对身份并领回。审核退回时，物品继续由保管点留存。</li>
+    <li><strong>领错处理。</strong> 在「个人中心」报告「我拿错了」，也可在已领取卡片提交「申诉领错」。后台「领取与申诉」查看领取记录，通知归还并核实收到实物。</li>
+  </ol>
+  <p class="small">已由本人登记、已经申请过、已通过或已归还的记录会显示相应状态。正式本地版要求先登录并通过校园身份审核。勾选「查看只读示例」时，可浏览样例，取消勾选后可查看可操作的登记。</p>
+</section>
+<section>
+  <h2>用模拟数据走一遍</h2>
+  <h3>在线评审</h3>
+  <p>在同一个浏览器打开学生端和管理后台。公开评审无需账号，演示记录保存在当前浏览器。</p>
+  <ul>
+    <li><strong>快速体验：</strong> 用认领人 B 找到「【演示】白色充电宝」体验普通领取，或找到「【演示】蓝色无线耳机」体验申请。耳机的模拟说明可写「我在致广楼遗失蓝色无线耳机，充电盒内侧贴有黄色三角贴纸。」</li>
+    <li><strong>从零跑一遍：</strong> 在失物页将「演示身份」切换到「拾获人 A」，用「我捡到了」登记一副耳机。再切换到「认领人 B」搜索该耳机并申请，最后打开后台处理。</li>
+  </ul>
+  <p class="small">评审首页的「重置模拟台账」会清除本浏览器新增的演示登记和处理结果，恢复预置样例。</p>
+  <p>在后台的「保管点管理」选一个拟设点，填写模拟导航终点、地址和开放时间后保存。回到同一浏览器的学生端，打开「失物保管点」点击刷新，就能看到新位置。</p>
+  <h3>本地 SQLite 联调</h3>
+  <p>解压参赛包，安装 Node.js 24。打开「07-本地联调版」，双击「启动本地联调.cmd」。前台为 <code>127.0.0.1:4341</code>，后台为 <code>127.0.0.1:4342</code>。用不同浏览器或独立浏览器会话分别登录：</p>
+  <table><thead><tr><th>演示角色</th><th>校园编号</th><th>密码</th></tr></thead><tbody>
+    <tr><td>拾获人 A</td><td>9900000104</td><td>CampusDemo26!</td></tr>
+    <tr><td>认领人 B</td><td>9900000101</td><td>CampusDemo26!</td></tr>
+    <tr><td>值班管理员</td><td>9900000102</td><td>CampusAdmin26!</td></tr>
+  </tbody></table>
+  <p class="small">前后台共用一份工作数据库，首次启动从随包的模拟 SQLite 初始化。正式使用时由学校部署单独的业务数据库。</p>
+</section>
+<section>
+  <h2>学生端其他功能</h2>
+  <table><thead><tr><th>功能</th><th>怎么用</th></tr></thead><tbody>
+    <tr><td>登记遗失</td><td>「失物查找 → 我丢了」，写物品、日期和最后见到的位置。可在「寻物追踪」查看匹配的拾获候选。</td></tr>
+    <tr><td>3D 地图与导航</td><td>点楼栋看名称。点「步行导航」选起终点，可先演示行走，再授权设备定位开始导航。「显示定位格网」会叠加蓝色虚线和格号。</td></tr>
+    <tr><td>失物保管点</td><td>「校园服务 → 失物保管点」。选择校园起点或使用定位，导航到最近的拟设楼栋值班处。路线到楼门，楼层、房间和开放时间由学校确认。</td></tr>
+    <tr><td>校园报修</td><td>「校园服务 → 校园报修」，搜索楼栋，写具体位置和故障，提交后记下站内编号。值班员可更新进度，报修人刷新清单即可查看。对接学校现有派单系统需要校方确认。</td></tr>
+    <tr><td>课程表</td><td>「学习工具 → 课程表」，设置学期第一周，导入 Excel 或 CSV，按教学周、节次和教室浏览。可点课程导航到对应楼栋，或登记一次调课。</td></tr>
+    <tr><td>我的计划</td><td>点日历查看当天课程与任务。输入「你想安排什么？」生成草稿，或带着原话转到智能对话。确认后才写入计划，可在看板标记进度。</td></tr>
+    <tr><td>智能对话与专注</td><td>在「智能对话」输入楼名、失物线索或学习需求；点「番茄钟」或任务卡的「专注」启动计时。</td></tr>
+    <tr><td>注册与个人中心</td><td>本地原型使用 10 位校园编号，密码至少 6 位，填写联系电话后由值班员审核。学生证照片与学校统一身份认证待学校授权接入。</td></tr>
+  </tbody></table>
+</section>
+<section>
+  <h2>值班后台</h2>
+  <ul>
+    <li>「身份审核」处理新校园账号，核对后通过，退回时填写原因。</li>
+    <li>「认领核验」比对描述和私密线索，记录审核结果及现场交付。</li>
+    <li>「领取与申诉」按领取记录联系当事人，通知归还并确认实物已回到原放置或保管位置。联系电话仅用于受限处理。</li>
+    <li>「每日台账」按日期查看新增失物、拾物、报修和完成归还。</li>
+    <li>「全部登记」按物品、KW 编号、类型和状态搜索，可跳回校园地图看地点。</li>
+    <li>「保管点管理」新增、修改或暂停点位，设置详细地址、开放时间和导航终点。</li>
+    <li>「招领规则」维护贵重估值门槛和附加重要品类。新登记使用更新后的规则。</li>
+    <li>「报修处理」更新进度和反馈。「校园账号」查找、停用或恢复模拟账号。「操作记录」核对修改。</li>
+  </ul>
+</section>
+</main></body></html>

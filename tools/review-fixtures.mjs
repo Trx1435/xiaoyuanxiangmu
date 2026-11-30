@@ -1,0 +1,19 @@
+export const extraReviewReports=[
+  {id:'blue-earbuds',kind:'found',title:'蓝色无线耳机',place:'zhiguang',description:'在致广楼一层入口拾获，等待值班点核验。',feature:'充电盒内侧贴有黄色三角贴纸。',days:0},
+  {id:'blue-bottle',kind:'found',title:'蓝色运动水杯',place:'c2',description:'在二食堂自助回收处拾获。',feature:'杯底有蓝色鲸鱼贴纸。',days:0},
+  {id:'white-power',kind:'found',title:'白色充电宝',place:'mingzhi',description:'在图书馆靠窗座位拾获。',feature:'充电宝侧面贴有一小块紫色胶带。',days:0},
+  {id:'grey-pouch',kind:'found',title:'灰色卡包',place:'fenghua',description:'在风华楼入口台阶边拾获。',feature:'卡包夹层有一枚星形书签。',days:1,claim:'rejected'},
+  {id:'navy-umbrella',kind:'found',title:'深蓝长柄伞',place:'gate',description:'在南大门门卫室外拾获。',feature:'伞柄带黄色挂绳。',days:0},
+  {id:'silver-key',kind:'found',title:'银色钥匙串',place:'gewu',description:'在格物楼东侧入口拾获。',feature:'钥匙圈上有绿色猫形挂件。',days:1,claim:'approved'},
+  {id:'tote-bag',kind:'found',title:'米色帆布袋',place:'c1',description:'在第一食堂一楼拾获。',feature:'内袋缝有红色三角布标。',days:2},
+  {id:'glasses',kind:'found',title:'深灰眼镜盒',place:'boxue',description:'在博学楼公共休息区拾获。',feature:'盒底手写两条横线。',days:0},
+  {id:'sports-band',kind:'found',title:'黑色运动手环',place:'gym',description:'在体育馆看台边拾获。',feature:'腕带内侧有一颗梅花形别扣。',days:0,claim:'pending'},
+  {id:'red-book',kind:'lost',title:'红色笔记本',place:'hongyi',description:'最后在弘毅楼公共学习区使用。',days:0},
+  {id:'phone-case',kind:'lost',title:'透明手机壳',place:'jinggong',description:'在精工楼门厅附近遗失。',days:1},
+  {id:'green-coat',kind:'lost',title:'绿色薄外套',place:'field',description:'体育场跑道旁暂时找不到。',days:0},
+  {id:'pink-flask',kind:'lost',title:'粉色保温杯',place:'c1',description:'可能遗留在第一食堂。',days:2},
+  {id:'gloves',kind:'lost',title:'黑色骑行手套',place:'west-gate',description:'在西门外整理车筐后发现遗失。',days:1},
+  {id:'projector',kind:'repair',title:'教室投影仪无法开机',place:'zhiguang',description:'致广楼二楼公共教室。',days:0},
+  {id:'leak',kind:'repair',title:'洗手台下方渗水',place:'fenghua',description:'风华楼一楼公共洗手间。',days:1},
+  {id:'socket',kind:'repair',title:'自习区插座不通电',place:'mingzhi',description:'明志楼一楼自习区角落。',days:0}
+];

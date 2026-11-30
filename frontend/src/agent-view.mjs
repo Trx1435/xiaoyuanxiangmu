@@ -10,17 +10,18 @@ import { showPanel } from './shell.mjs';
 import { planIntent, planKinds, readPlanBrief, skillPrompts } from './planner-core.mjs';
 import { makeCoachDraft } from './planner-view.mjs';
 import { readCampusSchedule } from './schedule.mjs';
-import { campusDay, classOnDate } from './study-plan.mjs';
+import { campusDay, classesOn } from './study-plan.mjs';
+import { planningExampleActive } from './planning-example.mjs';
 
 const $ = id=>document.getElementById(id);
-const historyKey='kewen-campus-chats-v1';
+const historyKey='kewen-campus-chats-v1'+(planningExampleActive()?'-example':'');
 
 export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,showReport,showManual,openRoute,openLost,openSchedule,openStudy,openFocus,planner}) {
   const panel=$('campus-chat'), log=$('chat-log'), input=$('chat-input'), status=$('chat-status');
   const send=$('chat-send'), gps=$('chat-gps'), reset=$('chat-reset');
   const threadList=$('chat-threads'), historyToggle=$('chat-history-toggle');
   let state=blankState(), selectedPlace='', kind='', sequence=0;
-  let coachBrief=null, activeSkill='';
+  let coachBrief=null, activeSkill='', plannerStart='';
   let threads=[], current;
   try {
     const saved=JSON.parse(localStorage.getItem(historyKey));
@@ -108,7 +109,7 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
     });
     const title=entries.find(entry=>entry.author==='你')?.text.slice(0,32)||current.title||'新对话';
     const titleChanged=current.title!==title;
-    Object.assign(current,{entries,title,state,selectedPlace,coachBrief,activeSkill});
+    Object.assign(current,{entries,title,state,selectedPlace,coachBrief,activeSkill,plannerStart});
     try { localStorage.setItem(historyKey,JSON.stringify({active:current.id,threads})); } catch {}
     if (titleChanged) renderThreads();
   }
@@ -129,6 +130,7 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
     state={...blankState(),...thread.state};
     coachBrief=thread.coachBrief??null;
     activeSkill=thread.activeSkill??'';
+    plannerStart=thread.plannerStart??'';
     paintSkill();
     selectedPlace=byLocation.has(thread.selectedPlace)?thread.selectedPlace:'';
     log.replaceChildren();
@@ -154,6 +156,18 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
     const thread={id:crypto.randomUUID?.()??String(Date.now()),title:'新对话',entries:[]};
     threads.unshift(thread);
     loadThread(thread);
+  }
+
+  function openPlanner({text,start}) {
+    newThread();
+    plannerStart=start;
+    coachBrief=null;
+    activeSkill='weekly';
+    paintSkill();
+    open();
+    input.value=text;
+    notice('可继续补充时间和优先事项。生成草稿后，可以加入「我的计划」。');
+    persist();
   }
 
   function notice(value) { status.textContent=value; }
@@ -288,13 +302,14 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
       const schedule=readCampusSchedule();
       const subjects=[...new Set(schedule.courses.map(course=>course.name))];
       const today=campusDay();
-      const active=schedule.courses.filter(course=>classOnDate(course,today,schedule.start)).sort((a,b)=>a.start.localeCompare(b.start));
-      const card=add(subjects.length?`课表有 ${subjects.length} 门课程，今天 ${active.length} 节。${active.length?' '+active.map(course=>course.start+' '+course.name).join('、')+'。':''}`:
+      const active=classesOn(schedule,today);
+      const periods=active.reduce((total,course)=>total+course.last-course.first+1,0);
+      const card=add(subjects.length?`课表有 ${subjects.length} 门课程，今天 ${periods} 节。${active.length?' '+active.map(course=>course.start+' '+course.name).join('、')+'。':''}`:
         '上传 Excel 或 CSV 课表后，我可以找出课程之间的空档，再安排预习和复盘。','课表分析');
       action(card,subjects.length?'查看今天的课表':'导入课表',{type:'schedule',mode:subjects.length?'today':'all'});
       return;
     }
-    coachBrief=readPlanBrief(text,type,coachBrief?.kind===type?coachBrief:{});
+    coachBrief=readPlanBrief(text,type,coachBrief?.kind===type?coachBrief:plannerStart?{start:plannerStart}:{});
     if (!coachBrief.end||!coachBrief.duration) {
       add(!coachBrief.end&&!coachBrief.duration?'你准备学多久，每天能安排多少时间？可以说「六周，工作日每天 40 分钟」。':
         !coachBrief.end?'计划要持续多久，或者哪天截止？':'每天能安排多少分钟？','制定'+planKinds[type]);
@@ -318,8 +333,13 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
         row.textContent=item.date+' '+item.time+' · '+item.title;
         card.append(row);
       }
+      if (draft.plan.unavailable.length) {
+        const skipped=document.createElement('p');
+        skipped.textContent='暂未排入 '+draft.plan.unavailable.length+' 项，原因见预览。';
+        card.append(skipped);
+      }
       action(card,'预览和修改日期',{type:'planEdit',draft});
-      action(card,'加入学习计划',{type:'planSave',draft});
+      if (draft.plan.tasks.length) action(card,'加入我的计划',{type:'planSave',draft});
       coachBrief=null;
       notice('');
       log.scrollTop=log.scrollHeight;
@@ -337,7 +357,8 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
     $('chat-examples').hidden=true;
     add(text,'你');
     const query=normalize(text);
-    const planType=planIntent(text)||(/(?:分钟|小时|\d月|\d日|[一二两三四五六七八九十\d](?:周|天)|工作日|周末)/.test(text)?coachBrief?.kind:'');
+    const followup=/(?:分钟|小时|\d月|\d日|[一二两三四五六七八九十\d](?:周|天)|工作日|周末)/.test(text);
+    const planType=planIntent(text)||(followup&&coachBrief?.kind)||(plannerStart?'weekly':'');
     if (planType) {
       await handleCoach(text,planType);
       return;
@@ -479,5 +500,5 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
     kind=result;
     $('chat-model').textContent=result==='api'?'模型 API 已配置':'基础校园对话';
   });
-  return {open,usePlace};
+  return {open,usePlace,openPlanner};
 }

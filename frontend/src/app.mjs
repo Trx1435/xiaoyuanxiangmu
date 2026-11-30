@@ -10,12 +10,14 @@ import { accessPoints, campusApproaches } from './campus-roads.mjs';
 import { positionAlong, routeDirection } from './campus-routing.mjs';
 import { setupNavigation } from './navigation-view.mjs';
 import { setupSchedule } from './schedule.mjs';
+import { togglePlanningExample } from './planning-example.mjs';
 import { setupStudyTools } from './study-view.mjs';
 import { setupRouteReference } from './route-reference.mjs';
 import { setupLostTracker } from './lost-tracker-view.mjs';
 import { setupCampusAccount } from './campus-account-view.mjs';
+import { setupPickupPoints } from './pickup-view.mjs';
 import { setMapMaximized, setupShell, showPanel } from './shell.mjs';
-import { estimateCoordinates, inCampus, mapPosition } from './gps.mjs';
+import { campusGridCell, campusGridSegments, estimateCoordinates, gridLabel, gridSize, inCampus, mapPosition } from './gps.mjs';
 
 const $ = (id) => document.getElementById(id);
 const categoryById = new Map(categories.map(category => [category.id,category]));
@@ -268,6 +270,7 @@ function moveTo(position,target,zoom,animated = true) {
 
 function zoomBy(multiplier) {
   if (!renderer) return;
+  navigation.inspectMap();
   autoFit = false;
   moveTo(camera.position.clone(),controls.target.clone(),THREE.MathUtils.clamp(camera.zoom*multiplier,controls.minZoom,controls.maxZoom));
 }
@@ -298,13 +301,21 @@ function updateLabels() {
   const closeEnough=camera.zoom>fitZoom*1.62;
   const importantOnMobile = new Set(['gate','mingzhi','fenghua','field','xingchui']);
   const drawn = [];
-  const ordered = current ? [current,...places.filter(p=>p!==current)] : places;
+  const navigating=$('map').hasAttribute('data-navigating');
+  const destination=navigating?$('nav-destination').value:null;
+  const priority=place=>place.id===destination?-1:
+    Math.hypot(place.x-controls.target.x,place.z-controls.target.z);
+  const ordered=navigating?[...places].sort((a,b)=>priority(a)-priority(b))
+    :current?[current,...places.filter(p=>p!==current)]:places;
+  const mapRect=navigating?$('map').getBoundingClientRect():null;
+  const navRect=navigating?$('nav-card').getBoundingClientRect():null;
   for (const place of ordered) {
     const marker = markerButtons.get(place.id);
-    const normalView=!$('map').hasAttribute('data-navigating');
     const dormAllowed=!place.court||Boolean($('search').value.trim())||place===current;
-    const allowed = labelsEnabled && !activeLostPins.size && !trackerPins.size && normalView && dormAllowed && matching.has(place.id)
-      && (place===current || near || (place.primary && (!isMobile || importantOnMobile.has(place.id))));
+    const show=navigating?place.id===destination||place.height>0&&camera.zoom>fitZoom*1.27
+      :dormAllowed&&matching.has(place.id)&&(place===current||near||(place.primary&&(!isMobile||importantOnMobile.has(place.id))));
+    const allowed=labelsEnabled&&!activeLostPins.size&&!trackerPins.size&&show;
+    marker.toggleAttribute('data-route-destination',place.id===destination);
     if (!allowed) {
       marker.hidden = true;
       continue;
@@ -315,7 +326,9 @@ function updateLabels() {
     const half = place.name.length*(isMobile ? 6 : 6.5)+15;
     const rect = { l:x-half, r:x+half, t:y-25, b:y+2 };
     const over = drawn.some(hit=>rect.l<hit.r+5&&rect.r+5>hit.l&&rect.t<hit.b+5&&rect.b+5>hit.t);
-    const hud = (rect.t<69&&(rect.l<(isMobile?148:211)||rect.r>mapWidth-173)) ||
+    const cardOverlap=navRect&&rect.r>navRect.left-mapRect.left-7&&rect.l<navRect.right-mapRect.left+7
+      &&rect.b>navRect.top-mapRect.top-7&&rect.t<navRect.bottom-mapRect.top+7;
+    const hud = cardOverlap||(rect.t<69&&(rect.l<(isMobile?148:211)||rect.r>mapWidth-173)) ||
       (rect.r>mapWidth-66&&rect.b>mapHeight-221);
     if (x<half+4||x>mapWidth-half-4||y<34||y>mapHeight-27||point.z>1||over||hud) {
       marker.hidden = true;
@@ -332,7 +345,7 @@ function updateLabels() {
   for (const [marker,[x,z]] of groupMarkers) {
     point.set(x,25,z).project(camera);
     const px=(point.x+1)*mapWidth/2,py=(1-point.y)*mapHeight/2;
-    marker.hidden=!labelsEnabled||activeLostPins.size>0||trackerPins.size>0||Boolean($('search').value.trim())||point.z>1||
+    marker.hidden=navigating||!labelsEnabled||activeLostPins.size>0||trackerPins.size>0||Boolean($('search').value.trim())||point.z>1||
       px<30||px>mapWidth-30||py<50||py>mapHeight-32;
     marker.style.transform=`translate(${Math.round(px)}px,${Math.round(py)}px) translate(-50%, -100%)`;
   }
@@ -400,6 +413,7 @@ function draw(time) {
   }
   const moved = controls.update();
   if (dirty||moved) {
+    updateGrid();
     renderer.render(scene,camera);
     updateLabels();
     dirty = false;
@@ -539,7 +553,6 @@ function followRoute([x,z,y=0],[dx,dz]) {
   if (direction.lengthSq()<.001) return;
   direction.normalize();
   autoFit=false;
-  gpsMarker.visible=false;
   markRoutePosition([x,z,y],[dx,dz]);
   if (view!==routeView) {
     view=routeView;
@@ -871,9 +884,9 @@ function updateLostPins(groups,onSelect) {
   invalidate();
 }
 
-const campusAccount=setupCampusAccount();
+const campusAccount=setupCampusAccount({openRoute:entry=>navigation.open(entry)});
 const campusAssistant = setupCampusAssistant({showLocation,showChatPlace,currentLocation:()=>current,updateLostPins,editPin,
-  openAccount:campusAccount.open,claimRecord:campusAccount.claim,
+  openAccount:campusAccount.open,accountStatus:campusAccount.accountStatus,claimRecord:campusAccount.claim,pickupAction:campusAccount.pickup,
   showRoute:(id,pin)=>navigation.open({to:id,pin,plan:true}),showLostOverview:()=>{navigation.close(); selectPlace(null);resetView('top');}});
 const gpsMarker = new THREE.Group();
 const gpsColor = '#147bb4';
@@ -890,12 +903,56 @@ gpsMarker.add(gpsArea,gpsRing,gpsCenter);
 gpsMarker.visible=false;
 scene.add(gpsMarker);
 
-function showGps(fix) {
-  gpsMarker.visible=!!fix;
+const gridLine=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(
+  campusGridSegments().map(([x,z])=>new THREE.Vector3(x,1.2,z))),
+new THREE.LineDashedMaterial({color:'#146f91',dashSize:6,gapSize:4,transparent:true,opacity:.85,depthTest:false,depthWrite:false}));
+gridLine.computeLineDistances();
+gridLine.renderOrder=3;
+const square=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(
+  [[0,0],[gridSize,0],[gridSize,gridSize],[0,gridSize]].map(([x,z])=>new THREE.Vector3(x,1.5,z))),
+new THREE.LineBasicMaterial({color:'#085c84',depthTest:false,depthWrite:false}));
+gridLine.visible=square.visible=false;
+square.renderOrder=7;
+scene.add(gridLine,square);
+let showGrid=false, gpsFix;
+const gridInfo=$('position-grid-info');
+const gridButton=$('toggle-position-grid');
+
+function updateGrid() {
+  gridLine.visible=showGrid;
+  gridInfo.hidden=!showGrid;
+  if (!showGrid) {square.visible=false;return;}
+  const cell=gpsFix?gpsFix.grid:campusGridCell(controls.target.x,controls.target.z);
+  square.visible=Boolean(cell)&&!gpsFix?.limited;
+  if (square.visible) square.position.set(cell.west,0,cell.north);
+  const detail=cell?(gpsFix?'设备位置 · '+gridLabel(gpsFix):'地图中心 · '+cell.id+' 格 · '+cell.name):
+    '将地图移到校区内查看格区';
+  const info='蓝色虚线为定位格网 · '+detail;
+  if (gridInfo.textContent!==info) gridInfo.textContent=info;
+}
+
+gridButton.addEventListener('click',()=>{
+  showGrid=!showGrid;
+  gridButton.setAttribute('aria-pressed',String(showGrid));
+  gridButton.textContent=showGrid?'隐藏定位格网':'显示定位格网';
+  invalidate();
+});
+
+function paintGps(fix) {
+  gpsFix=fix;
+  gpsMarker.visible=Boolean(fix);
   if (fix) {
+    gpsCenter.visible=!fix.limited;
     gpsMarker.position.set(fix.x,.4,fix.z);
-    gpsArea.scale.setScalar(Math.min(fix.radius,125));
+    gpsArea.scale.setScalar(fix.radius);
     gpsRing.scale.copy(gpsArea.scale);
+  }
+  invalidate();
+}
+
+function showGps(fix) {
+  paintGps(fix);
+  if (fix) {
     if (renderer && controls) {
       autoFit=false;
       const target=new THREE.Vector3(fix.x,1,fix.z);
@@ -1002,7 +1059,7 @@ $('pin-confirm').addEventListener('click',()=>finishPin(true));
 $('pin-cancel').addEventListener('click',()=>finishPin(false));
 document.addEventListener('campus-panel',event=>{if (event.detail&&editor) finishPin(false);});
 
-const navigation=setupNavigation({drawRoute,followRoute,markRoutePosition,showGps,
+const navigation=setupNavigation({drawRoute,followRoute,markRoutePosition,showGps,paintGps,
   stopFollow:(keepPosition=false)=>{
     if (!keepPosition) cursor.visible=false;
     restoreRouteOcclusion();
@@ -1010,11 +1067,11 @@ const navigation=setupNavigation({drawRoute,followRoute,markRoutePosition,showGp
   },
   overview:showRouteOverview,restoreMap:()=>resetView('3d'),hideLost:campusAssistant.hideLostPins});
 
-const openSchedule=setupSchedule({show:()=>{navigation.close();showPanel('schedule');},openRoute:navigation.open});
-const {openStudy,openFocus,planner}=setupStudyTools({openSchedule});
+const openSchedule=setupSchedule({show:()=>{navigation.close();showPanel('schedule');},openRoute:navigation.open,loadExample:togglePlanningExample});
+const {openStudy,openFocus,planner}=setupStudyTools({openSchedule,openRoute:navigation.open,openChatPlanner:entry=>campusChat.openPlanner(entry)});
+setupPickupPoints({openRoute:navigation.open,rememberPosition:navigation.rememberFix});
 const showReference=setupRouteReference(navigation.open);
 $('show-schedule').addEventListener('click',()=>openSchedule());
-$('show-reference').addEventListener('click',()=>{navigation.close();showPanel('reference');showReference();});
 const campusChat = setupCampusChat({showLocation,showChatPlace,editPin,showGps:fix=>{showGps(fix);navigation.rememberFix(fix);},
   showReport:campusAssistant.showReport,showManual:campusAssistant.open,
   openRoute:({origin,to})=>navigation.open({from:origin,to,plan:true}),openLost:campusAssistant.openLost,openSchedule,openStudy,openFocus,planner});
@@ -1040,7 +1097,7 @@ document.addEventListener('campus-panel',event=>{
 });
 $('map-result-close').addEventListener('click',hideChatPlace);
 const openTracker=setupLostTracker({showLocation,showChatPlace,openRoute:navigation.open,closeRoute:navigation.close,showTrackerPoints,
-  openAccount:campusAccount.open,claimRecord:campusAccount.claim,showReport:campusAssistant.showReport});
+  openAccount:campusAccount.open,claimRecord:campusAccount.claim,pickupAction:campusAccount.pickup,showReport:campusAssistant.showReport});
 $('map-open-navigation').addEventListener('click',()=>navigation.open());
 $('map-open-lost').addEventListener('click',()=>campusAssistant.openLost());
 $('dock-lost').addEventListener('click',()=>campusAssistant.openLost());
@@ -1055,14 +1112,16 @@ if (['lost','found','repair'].includes(action)) {
   else if (params.has('assistant')) campusAssistant.open();
   if (destination) {showLocation(destination);if(!params.has('chat'))showPanel('index');}
   if (params.has('navigate')) navigation.open({from:params.get('from'),to:params.get('to'),plan:true});
-  if (params.has('lost-map')) campusAssistant.openLost({query:params.get('query')??'',demo:params.has('demo')?params.get('demo')==='1':undefined});
+  if (params.has('lost-map')) campusAssistant.openLost({query:params.get('query')??'',kind:params.get('kind')??'all',
+    demo:params.has('demo')?params.get('demo')==='1':undefined});
   if (params.has('account')) campusAccount.open();
   if (params.has('schedule')) openSchedule();
   if (params.has('study')) openStudy();
+  if (params.has('pickup-points')) $('show-pickup-points').click();
   if (params.has('focus')) openFocus();
   if (params.has('tracker')) void openTracker({
     caseId:params.get('station')??params.get('case')??'',asStation:params.has('station'),fresh:params.has('new'),
   });
-  if (params.has('route-reference')) $('show-reference').click();
+  if (params.has('route-reference')) {showPanel('reference');showReference();}
 }
 if (!params.has('account')) void campusAccount.initialize(params.size===0);

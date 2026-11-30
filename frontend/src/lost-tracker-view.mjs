@@ -22,7 +22,7 @@ async function request(url,body) {
   return result;
 }
 
-export function setupLostTracker({showLocation,showChatPlace,openRoute,closeRoute,showTrackerPoints,openAccount,claimRecord,showReport}) {
+export function setupLostTracker({showLocation,showChatPlace,openRoute,closeRoute,showTrackerPoints,openAccount,claimRecord,pickupAction,showReport}) {
   const panel=$('lost-tracker'), caseForm=$('tracker-case-form'), intakeForm=$('tracker-intake'), redeemForm=$('tracker-redeem');
   const notice=$('tracker-notice'), list=$('tracker-matches'), summary=$('tracker-summary');
   const drafts=new Map(), codeCache=new Map();
@@ -396,6 +396,7 @@ export function setupLostTracker({showLocation,showChatPlace,openRoute,closeRout
           add(row,'p',[name(match.locationId),...match.reasons].join(' · '));
           if (match.locationId||match.pin) button(row,'看拾获地点',()=>showChatPlace(match.locationId,{label:match.title,pin:match.pin,demo:realm==='demo'}));
           if (match.canClaim&&realm==='live') button(row,'申请认领',()=>claimRecord(match));
+          if (match.canCollect&&realm==='live') button(row,'我要领取',()=>pickupAction(match,'pickup'));
         }
       }
     } catch(error) {

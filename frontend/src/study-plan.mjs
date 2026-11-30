@@ -3,23 +3,45 @@ const campusZone={timeZone:'Asia/Shanghai'};
 const timePattern=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const lengths=[25,40,60];
 const windows=['19:30','18:30','20:30','16:45','12:35','10:00'];
+export const defaultCourseStarts=['08:00','08:55','10:00','10:55','12:00','13:40','14:35','15:40','16:35','17:30','19:00','19:55'];
 
 export const campusDay=()=>new Date().toLocaleDateString('sv-SE',campusZone);
 export const campusTime=()=>new Date().toLocaleTimeString('sv-SE',{...campusZone,hour:'2-digit',minute:'2-digit'});
 export const weekday=date=>new Date(date+'T00:00:00Z').getUTCDay()||7;
 export const addDays=(date,days)=>new Date(Date.parse(date)+days*dayMs).toISOString().slice(0,10);
-const minutes=time=>Number(time.slice(0,2))*60+Number(time.slice(3));
+export const timeMinutes=time=>Number(time.slice(0,2))*60+Number(time.slice(3));
+export const clockAt=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+export const courseDuration=course=>course.duration??(45+timeMinutes(defaultCourseStarts[course.last-1])-timeMinutes(defaultCourseStarts[course.first-1]));
+export const courseEnd=course=>Math.min(1440,timeMinutes(course.start)+courseDuration(course));
+export const termWeek=(date,start)=>start?Math.floor((Date.parse(date)-Date.parse(start))/(7*dayMs))+1:null;
+export const courseKey=course=>JSON.stringify([course.name,course.day,course.first,course.last,course.start,course.place,course.weeks]);
 
 export function classOnDate(course,date,termStart) {
   if (course.day!==weekday(date)) return false;
   if (!termStart) return true;
-  const week=Math.floor((Date.parse(date)-Date.parse(termStart))/(7*dayMs))+1;
+  const week=termWeek(date,termStart);
   return week>0&&(!course.weeks||course.weeks.includes(week));
+}
+
+export function classesOn(schedule,date) {
+  const moves=schedule.moves??[];
+  const regular=schedule.courses.filter(course=>classOnDate(course,date,schedule.start)
+    && !moves.some(move=>move.from===date&&move.key===courseKey(course)));
+  for (const move of moves) {
+    if (move.to!==date) continue;
+    const original=schedule.courses.find(course=>courseKey(course)===move.key);
+    if (original&&classOnDate(original,move.from,schedule.start)) {
+      const first=defaultCourseStarts.findLastIndex(time=>time<=move.start)+1||1;
+      regular.push({...original,day:weekday(date),first,last:Math.min(12,first+original.last-original.first),duration:courseDuration(original),
+        start:move.start,place:move.place,locationId:move.locationId,estimated:false,movedFrom:move.from,movedKey:move.key});
+    }
+  }
+  return regular.sort((a,b)=>a.start.localeCompare(b.start));
 }
 
 export function studyAvailability(schedule,duration,{today=campusDay(),now=campusTime()}={}) {
   const days=Array.from({length:7},(_,index)=>addDays(today,index));
-  const byDay=new Map(days.map(date=>[date,schedule.courses.filter(course=>classOnDate(course,date,schedule.start))]));
+  const byDay=new Map(days.map(date=>[date,classesOn(schedule,date)]));
   const courseDates=new Map();
   for (const [date,courses] of byDay) for (const course of courses) {
     const name=course.name.slice(0,80);
@@ -31,13 +53,12 @@ export function studyAvailability(schedule,duration,{today=campusDay(),now=campu
   const slots=[];
   for (const [date,classes] of byDay) {
     const free=windows.find(time=>{
-      const start=minutes(time), end=start+duration;
-      if (date===today && start<=minutes(now)) return false;
+      const start=timeMinutes(time), end=start+duration;
+      if (date===today && start<=timeMinutes(now)) return false;
       return classes.every(course=>{
-        const classStart=minutes(course.start);
-        // The timetable has section numbers and an optional start time.
-        const classEnd=classStart+45+(course.last-course.first)*60;
-        return end<=classStart-10||start>=classEnd+10;
+        const classStart=timeMinutes(course.start);
+        const classEnd=courseEnd(course);
+        return end<=classStart-15||start>=classEnd+15;
       });
     });
     if (free) slots.push({id:'s'+(slots.length+1),date,start:free,duration});

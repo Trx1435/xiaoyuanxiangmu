@@ -35,13 +35,45 @@ function fit(values) {
 
 const [xe,xs,x0]=fit(controls.map(place=>place.x));
 const [ze,zs,z0]=fit(controls.map(place=>place.z));
-export function projectCoordinates(latitude,longitude) {
+export const gridSize=40;
+const gridOrigin=[-400,-440];
+const positionedLandmarks=places.filter(place=>place.height>0||place.primary);
+function affinePosition(latitude,longitude) {
   const [east,south]=metric(latitude,longitude);
   return [xe*east+xs*south+x0,ze*east+zs*south+z0];
 }
 
+const offsets=controls.map(place=>{
+  const [x,z]=affinePosition(...aerialAnchors[place.id]);
+  return {x,z,dx:place.x-x,dz:place.z-z};
+});
+
+function localOffset(x,z) {
+  let sum=0, dx=0, dz=0;
+  for (const control of offsets) {
+    // Smoothing prevents a single estimated landmark from pulling a fix to its point.
+    const weight=1/(85**2+(x-control.x)**2+(z-control.z)**2);
+    sum+=weight;
+    dx+=weight*control.dx;
+    dz+=weight*control.dz;
+  }
+  return [dx/sum,dz/sum];
+}
+
+export function projectCoordinates(latitude,longitude) {
+  const [x,z]=affinePosition(latitude,longitude);
+  const [dx,dz]=localOffset(x,z);
+  return [x+dx,z+dz];
+}
+
 export function estimateCoordinates(x,z) {
-  const dx=x-x0, dz=z-z0, determinant=xe*zs-xs*ze;
+  let guessX=x, guessZ=z;
+  for (let pass=0;pass<6;pass++) {
+    const [dx,dz]=localOffset(guessX,guessZ);
+    guessX=x-dx;
+    guessZ=z-dz;
+  }
+  const dx=guessX-x0, dz=guessZ-z0, determinant=xe*zs-xs*ze;
   const east=(dx*zs-dz*xs)/determinant, south=(xe*dz-ze*dx)/determinant;
   return [34.345757-south/111320,117.367555+east/91910];
 }
@@ -49,8 +81,9 @@ export function estimateCoordinates(x,z) {
 export const calibrationChecks=places.filter(place=>aerialAnchors[place.id]).map(({id,name,x,z})=>{
   const [latitude,longitude]=aerialAnchors[id];
   const [mapX,mapZ]=projectCoordinates(latitude,longitude);
+  const [baseX,baseZ]=affinePosition(latitude,longitude);
   return {id,name,latitude,longitude,estimated:true,role:reserved.has(id)?'影像留出核对':'影像拟合',
-    modelResidual:Math.round(Math.hypot(x-mapX,z-mapZ))};
+    affineResidual:Math.round(Math.hypot(x-baseX,z-baseZ)),modelResidual:Math.round(Math.hypot(x-mapX,z-mapZ))};
 });
 const landmarks={...aerialAnchors};
 for (const {id,x,z} of dorms) landmarks[id]=estimateCoordinates(x,z);
@@ -67,6 +100,49 @@ export function inCampus(x,z) {
   return inside;
 }
 
+export function campusGridCell(x,z) {
+  if (!inCampus(x,z)) return null;
+  const column=Math.floor((x-gridOrigin[0])/gridSize), row=Math.floor((z-gridOrigin[1])/gridSize);
+  const west=gridOrigin[0]+column*gridSize, north=gridOrigin[1]+row*gridSize;
+  const center=[west+gridSize/2,north+gridSize/2];
+  let nearest, distance=35;
+  for (const place of positionedLandmarks) {
+    const gap=Math.hypot(place.x-center[0],place.z-center[1]);
+    if (gap<distance) { nearest=place;distance=gap; }
+  }
+  const [east,south]=center;
+  const region=south<-175?'北部生活区':south>215?'南门片区':east<-75?'西部教学与运动区':east>75?'东部教学区':'中轴与方湖片区';
+  return {id:String.fromCharCode(65+column)+String(row+1),name:nearest?nearest.name+'附近':region,region,west,north,
+    center,coordinate:estimateCoordinates(...center)};
+}
+
+export function campusGridSegments() {
+  const extent=[Math.max(...campusBoundary.map(p=>p[0])),Math.max(...campusBoundary.map(p=>p[1]))];
+  const segments=[];
+  for (const axis of [0,1]) {
+    for (let coordinate=gridOrigin[axis];coordinate<=extent[axis];coordinate+=gridSize) {
+      const crossing=[];
+      for (let i=0,j=campusBoundary.length-1;i<campusBoundary.length;j=i++) {
+        const a=campusBoundary[j], b=campusBoundary[i];
+        if ((a[axis]<=coordinate)===(b[axis]<=coordinate)) continue;
+        const proportion=(coordinate-a[axis])/(b[axis]-a[axis]);
+        crossing.push(a[1-axis]+proportion*(b[1-axis]-a[1-axis]));
+      }
+      crossing.sort((a,b)=>a-b);
+      for (let i=0;i+1<crossing.length;i+=2) {
+        segments.push(...[crossing[i],crossing[i+1]].map(value=>axis===0?[coordinate,value]:[value,coordinate]));
+      }
+    }
+  }
+  return segments;
+}
+
+export function gridLabel(fix) {
+  if (!fix?.inside||fix.tooCoarse) return '';
+  if (fix.limited) return fix.grid?.region??'校区附近';
+  return fix.grid?fix.grid.id+' 格 · '+fix.grid.name:'';
+}
+
 export function mapPosition({latitude,longitude,accuracy,heading,speed},timestamp=Date.now()) {
   if (![latitude,longitude,accuracy].every(Number.isFinite)||accuracy<0) return null;
   const [x,z]=projectCoordinates(latitude,longitude);
@@ -78,7 +154,7 @@ export function mapPosition({latitude,longitude,accuracy,heading,speed},timestam
   })).sort((a,b)=>a.distance-b.distance)
     .filter(item=>item.distance<=Math.max(90,Math.min(150,accuracy+45))).slice(0,3);
   return {x,z,latitude,longitude,heading,speed,timestamp,radius:Math.max(4,accuracy),inside,limited,tooCoarse,
-    candidates:inside&&!tooCoarse?candidates:[]};
+    grid:inside?campusGridCell(x,z):null,candidates:inside&&!tooCoarse?candidates:[]};
 }
 
 export const inEmbeddedView = () => window.top!==window.self;
@@ -135,7 +211,7 @@ export function stabilizePositions() {
         const weight=fix.radius<previous.radius ? .8 : .45;
         const x=previous.x+(fix.x-previous.x)*weight, z=previous.z+(fix.z-previous.z)*weight;
         const [latitude,longitude]=estimateCoordinates(x,z);
-        fix={...fix,x,z,latitude,longitude};
+        fix={...fix,x,z,latitude,longitude,grid:campusGridCell(x,z)};
       }
     }
     pending=null;

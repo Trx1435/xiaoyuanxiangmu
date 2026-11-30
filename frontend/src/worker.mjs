@@ -1,15 +1,17 @@
 import { campusHtml, campusModel } from './worker-assets.mjs';
 import { byLocation, canonicalLocationId, locationPath, locationResults, recordResults, reportInput } from './campus-services.mjs';
-import { inferCampusTurn, inferCoachPlan, inferStudyPlan, modelConfigured } from './model-api.mjs';
+import { inferCampusTurn, inferCoachPlan, inferPickupImportance, inferStudyPlan, modelConfigured } from './model-api.mjs';
 import { findPickedUp, todayAtCampus } from './agent-core.mjs';
 import { readPlanRequest } from './study-plan.mjs';
 import { validateBrief } from './planner-core.mjs';
 import { trackerApi } from './lost-tracker-api.mjs';
 import { accountApi, campusSession } from './campus-account-api.mjs';
+import { pickupAssessment, schoolVerification } from './pickup-policy.mjs';
+import { operationsApi, pickupSettings } from './campus-operations.mjs';
 import { catalogFeatures, compareTrackerFeatures, itemCategory } from './lost-tracker-features.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const baseFields = 'id, kind, location_id, title, details, event_date, created_at, closed_at, owner_id, pin_json, item_key';
+const baseFields = 'id, kind, location_id, title, details, event_date, created_at, closed_at, owner_id, pin_json, item_key, pickup_policy, pickup_point_id, pickup_assessment, staff_status, staff_note';
 const tools = [
   {
     name:'search_campus_locations',
@@ -46,20 +48,30 @@ function asset(bytes,type,download) {
   return new Response(body,{headers});
 }
 
-function record(row,userId) {
+function record(row,userId,points) {
+  const eligible=Boolean(userId&&row.owner_id!==userId&&row.kind==='found'&&!row.closed_at&&!row.own_claim&&!row.reserved);
+  const policy=row.kind==='found'?row.pickup_policy||'protected':'';
   return {
     id:row.id,kind:row.kind,locationId:canonicalLocationId(row.location_id),title:row.title,details:row.details,
     ...(row.pin_json&&{pin:JSON.parse(row.pin_json)}),
     date:row.event_date,createdAt:row.created_at,closedAt:row.closed_at,itemKey:row.item_key??'',
-    canClose:Boolean(userId&&row.owner_id===userId&&!row.closed_at),
-    canClaim:Boolean(userId&&row.owner_id!==userId&&row.kind==='found'&&!row.closed_at),
+    canClose:Boolean(userId&&row.owner_id===userId&&!row.closed_at&&(row.kind!=='repair'||!row.staff_status)),
+    canClaim:eligible&&policy==='protected',canCollect:eligible&&policy==='ordinary',
+    ...(policy&&{pickupPolicy:policy,custodyPoint:points?.get(row.pickup_point_id)??null}),
+    ...(row.kind==='repair'&&{repairStatus:row.staff_status||(row.closed_at?'closed':'submitted'),repairNote:row.staff_note||''}),
+    ...(row.pickup_assessment&&{pickupAssessment:JSON.parse(row.pickup_assessment)}),
+    ...(row.picked_up&&{canAppeal:Boolean(userId),pickupCompleted:true}),
+    ...(row.own_claim&&{claimStatus:row.own_claim}),
+    ...(row.reserved&&{claimReserved:true}),
   };
 }
 
-async function latestRecords(db,userId) {
-  if (!db) throw new Error('Campus DB binding missing');
-  const {results} = await db.prepare(`SELECT ${baseFields} FROM campus_records ORDER BY created_at DESC, id DESC LIMIT 300`).all();
-  return results.map(row=>record(row,userId));
+async function latestRecords(db,userId,admin=false) {
+  const [{results},settings]=await Promise.all([
+    db.prepare(`SELECT ${baseFields} FROM campus_records WHERE kind<>'repair' OR owner_id=? OR ?=1
+      ORDER BY created_at DESC, id DESC LIMIT 300`).bind(userId,Number(admin)).all(),pickupSettings(db)
+  ]);
+  return results.map(row=>record(row,userId,settings.byId));
 }
 
 async function demoRecords(db) {
@@ -68,9 +80,14 @@ async function demoRecords(db) {
 }
 
 async function boardRecords(db,userId) {
-  const {results}=await db.prepare(`SELECT ${baseFields} FROM campus_records
-    WHERE kind IN ('lost','found') ORDER BY event_date DESC, created_at DESC, id DESC`).all();
-  return results.map(row=>catalogFeatures(record(row,userId)));
+  const {byId}=await pickupSettings(db);
+  const {results}=await db.prepare(`SELECT ${baseFields},
+    (SELECT c.status FROM campus_claims c WHERE c.record_id=campus_records.id AND c.claimant_id=?) AS own_claim,
+    EXISTS (SELECT 1 FROM campus_claims c WHERE c.record_id=campus_records.id AND c.status IN ('approved','handed')) AS reserved,
+    EXISTS (SELECT 1 FROM campus_pickups p WHERE p.record_id=campus_records.id AND p.returned_at IS NULL) AS picked_up
+    FROM campus_records WHERE kind IN ('lost','found')
+    ORDER BY event_date DESC, created_at DESC, id DESC`).bind(userId).all();
+  return results.map(row=>catalogFeatures(record(row,userId,byId)));
 }
 
 async function registry(db,account,showDemo) {
@@ -94,6 +111,12 @@ async function api(request,url,env,userId) {
       (request.headers.has('Origin')&&request.headers.get('Origin')!==url.origin))) {
     return errorResponse('请在校园导览中提交。',403);
   }
+  if (url.pathname==='/api/pickup-points'&&request.method==='GET') {
+    const {points,policy}=await pickupSettings(db);
+    return json({points:points.filter(point=>point.status!=='paused'),policy});
+  }
+  if (url.pathname==='/api/identity-options'&&request.method==='GET') return json(schoolVerification);
+  if (url.pathname.startsWith('/api/admin/')) return operationsApi(request,url,db,await campusSession(request,db));
   if (url.pathname.startsWith('/api/account/')) return accountApi(request,url,env);
   const demo=url.searchParams.get('demo')==='1';
   const recordsRoute=url.pathname.startsWith('/api/records');
@@ -119,7 +142,7 @@ async function api(request,url,env,userId) {
     if (url.searchParams.get('board')==='1') {
       return json({records:await boardRecords(db,userId),scope:'live'});
     }
-    return json({records:await latestRecords(db,userId)});
+    return json({records:await latestRecords(db,userId,account.role==='admin')});
   }
   if (url.pathname==='/api/agent-matches'&&request.method==='GET') {
     const params=url.searchParams;
@@ -129,7 +152,8 @@ async function api(request,url,env,userId) {
     if (demo) return json({matches:findPickedUp(await demoRecords(db),state),scope:'demo'});
     const {results}=await db.prepare(`SELECT ${baseFields} FROM campus_records
       WHERE kind = 'found' AND closed_at IS NULL AND event_date >= ? ORDER BY created_at DESC, id DESC`).bind(state.date).all();
-    return json({matches:findPickedUp(results.map(row=>catalogFeatures(record(row,userId))),state),scope:'live'});
+    const {byId}=await pickupSettings(db);
+    return json({matches:findPickedUp(results.map(row=>catalogFeatures(record(row,userId,byId))),state),scope:'live'});
   }
   if (registryRoute&&request.method==='GET') return registry(db,account,demo);
   if (trackerRoute&&!registryRoute) return trackerApi(request,url,db,userId,()=>demoRecords(db));
@@ -170,36 +194,59 @@ async function api(request,url,env,userId) {
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return errorResponse('请提交 JSON。',415);
     const body = await request.text();
     if (body.length>6000) return errorResponse('登记内容过长。',413);
-    let input,id,key,note;
+    let input,id,key,note,assessment=null;
+    const settings=await pickupSettings(db);
     try {
       const raw = JSON.parse(body);
+      id = raw?.id;
+      if (typeof id!=='string'||!uuid.test(id)) return errorResponse('登记编号无效。',400);
+      const existing=await db.prepare(`SELECT ${baseFields} FROM campus_records WHERE id=? AND owner_id=?`).bind(id,userId).first();
+      if (existing) return json({record:record(existing,userId,settings.byId)},201);
       input = reportInput(raw);
-      id = raw.id;
       key=raw.itemKey?itemCategory(raw.itemKey,raw.customName):catalogFeatures({title:input.title}).itemKey;
       if (raw.itemKey&&!key) throw new Error('请选择类别，或填写 1 到 32 字的自定义物品名。');
       note=input.kind==='found'&&typeof raw.custodyNote==='string'?raw.custodyNote.trim():'';
       if (note.length>350) throw new Error('物品核验特征最多 350 字。');
+      if (input.kind==='found') {
+        const point=raw.pickupPointId&&settings.byId.get(raw.pickupPointId);
+        if (raw.pickupPointId&&(!point||point.status==='paused')) throw new Error('该保管点已变更，请重新打开登记，选择可收件的保管点。');
+        const item={title:input.title,itemKey:key,locationId:input.locationId,pin:input.pin,estimatedValue:raw.estimatedValue,pickupPointId:raw.pickupPointId};
+        assessment=pickupAssessment(item,null,settings);
+        if (modelConfigured(env)&&assessment.source==='unconfirmed') {
+          const suggestion=await inferPickupImportance(env,item).catch(()=>null);
+          assessment=pickupAssessment(item,suggestion,settings);
+        }
+        if (assessment.tier==='protected'&&!assessment.pickupPointId) throw new Error('请选择可收件的保管点，或补充可定位的拾获地点。');
+        if (assessment.tier==='ordinary'&&!input.details) throw new Error('请写清普通物品的具体放置位置。');
+      }
     } catch (error) { return errorResponse(error instanceof SyntaxError?'登记内容无效。':error.message,400); }
-    if (typeof id!=='string'||!uuid.test(id)) return errorResponse('登记编号无效。',400);
-    await db.prepare('INSERT INTO campus_records (id, owner_id, kind, location_id, title, details, event_date, created_at, pin_json, item_key, custody_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING')
+    const pointId=assessment?.pickupPointId??'';
+    await db.prepare(`INSERT INTO campus_records
+      (id,owner_id,kind,location_id,title,details,event_date,created_at,pin_json,item_key,custody_note,pickup_policy,pickup_point_id,pickup_assessment)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+        SELECT 1 FROM campus_settings WHERE key='pickup-point/'||? AND json_extract(value,'$.status')='paused')
+      ON CONFLICT (id) DO NOTHING`)
       .bind(id,userId,input.kind,input.locationId,input.title,input.details,input.date,new Date().toISOString(),input.pin?JSON.stringify(input.pin):null,
-        input.kind==='repair'?'':key,note).run();
+        input.kind==='repair'?'':key,note,assessment?.tier??'',pointId,
+        assessment?JSON.stringify({price:assessment.price,source:assessment.source,reason:assessment.reason}):'',pointId).run();
     const row = await db.prepare(`SELECT ${baseFields} FROM campus_records WHERE id = ? AND owner_id = ?`).bind(id,userId).first();
-    return row ? json({record:record(row,userId)},201) : errorResponse('此登记编号已使用。',409);
+    return row ? json({record:record(row,userId,settings.byId)},201) :
+      errorResponse('登记编号或保管点已变更，请刷新后重试。',409);
   }
   const match = /^\/api\/records\/([^/]+)\/close$/.exec(url.pathname);
   if (!match||!uuid.test(match[1])) return errorResponse('接口不存在。',404);
   const [closed]=await db.batch([db.prepare(`UPDATE campus_records SET closed_at = COALESCE(closed_at, ?) WHERE id=? AND owner_id=?
+    AND (kind<>'repair' OR staff_status='')
     AND NOT EXISTS (SELECT 1 FROM campus_claims WHERE record_id=campus_records.id AND status='approved')`)
     .bind(new Date().toISOString(),match[1],userId),
     db.prepare(`UPDATE campus_claims SET status='rejected',review_note='登记人已结束物品登记。' WHERE status='pending'
     AND record_id IN (SELECT id FROM campus_records WHERE id=? AND owner_id=? AND closed_at IS NOT NULL)`).bind(match[1],userId)]);
   if (!closed.meta.changes) {
     const own=await db.prepare('SELECT id FROM campus_records WHERE id=? AND owner_id=?').bind(match[1],userId).first();
-    if (own) return errorResponse('存在已通过的认领，请联系审核员处理。',409);
+    if (own) return errorResponse('登记已进入值班处理，请联系值班人员。',409);
   }
   const row = await db.prepare(`SELECT ${baseFields} FROM campus_records WHERE id = ? AND owner_id = ?`).bind(match[1],userId).first();
-  return row ? json({record:record(row,userId)}) : errorResponse('找不到属于你的登记。',404);
+  return row ? json({record:record(row,userId,(await pickupSettings(db)).byId)}) : errorResponse('找不到属于你的登记。',404);
 }
 
 const output = (data,isError=false)=>({content:[{type:'text',text:JSON.stringify(data)}],...(isError?{isError:true}:{})});
@@ -238,7 +285,7 @@ async function mcp(request,url,db,userId) {
   const account=userId?await campusSession(request,db):null;
   if (account?.status!=='approved') return reply(output({error:'查正式登记须先在校园应用登录并完成身份审核。'},true));
   if (args?.mode!=='lost-found'&&args?.mode!=='repair') return reply(output({error:'请选择失物拾获或报修。'},true));
-  const records = await latestRecords(db,account.id);
+  const records = await latestRecords(db,account.id,account.role==='admin');
   const matches = recordResults(records,query,args.mode).slice(0,12).map(({canClose,locationId,...item})=>{
     const location = byLocation.get(locationId);
     return {...item,location:location?place(location):null};

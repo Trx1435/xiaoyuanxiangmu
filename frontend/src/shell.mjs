@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const panels={index:'index-content',chat:'campus-chat',services:'services',schedule:'schedule',reference:'route-material',
-  tracker:'lost-tracker',study:'study-panel',focus:'focus-panel',account:'campus-account'};
-const buttons=['show-index','show-chat','show-services','map-open-navigation','map-open-lost','show-schedule','show-reference','show-tracker','show-study','show-focus','show-account'];
+  tracker:'lost-tracker',study:'study-panel',focus:'focus-panel',account:'campus-account',pickup:'pickup-points'};
+const buttons=['show-index','show-chat','show-services','map-open-navigation','map-open-lost','show-schedule','show-tracker','show-study','show-focus','show-account','show-pickup-points'];
 let lastPanel='home', lastButton;
 const groups=()=>[$('learning-tools'),$('campus-services-tools')];
 

@@ -1,10 +1,10 @@
 import { unzipSync, strFromU8 } from 'three/addons/libs/fflate.module.js';
 import { locationResults } from './campus-services.mjs';
 import { accessPoints } from './campus-roads.mjs';
-import { addDays, campusDay, campusTime, classOnDate, weekday } from './study-plan.mjs';
+import { addDays, campusDay, campusTime, classesOn, clockAt, courseDuration, courseEnd, courseKey, defaultCourseStarts, termWeek, timeMinutes, weekday } from './study-plan.mjs';
+import { exampleSchedule, planningExampleActive } from './planning-example.mjs';
 
-const key='kewen-schedule-v1';
-const defaultStarts=['08:00','08:55','10:00','10:55','12:00','13:40','14:35','15:40','16:35','17:30','19:00','19:55'];
+export const scheduleKey='kewen-schedule-v1'+(planningExampleActive()?'-example':'');
 const template='课程名,星期,节次,周次,上课地点,开始时间\n软件工程,周一,1-2,1-16,教三 415,08:00\n数据分析,周三,3-4,1-15单周,匠心楼,10:00\n';
 const columns={
   name:['课程名','课程名称','课程','科目'],day:['星期','星期几','周几','上课星期'],
@@ -109,7 +109,7 @@ export function validateSchedule(rows) {
     }
     const locationId=locationResults(place).find(item=>accessPoints.has(item.id))?.id??'';
     if (!locationId) warnings.push(`第 ${i+1} 行 · 「${place}」暂未匹配到校园楼门。`);
-    const course={name,day,first,last,weeks,place,locationId,start:time||defaultStarts[first-1],estimated:!time};
+    const course={name,day,first,last,weeks,place,locationId,start:time||defaultCourseStarts[first-1],estimated:!time};
     const fingerprint=JSON.stringify(course);
     if (!fingerprints.has(fingerprint)) {fingerprints.add(fingerprint);courses.push(course);}
   }
@@ -118,52 +118,155 @@ export function validateSchedule(rows) {
 
 export function readCampusSchedule() {
   try {
-    const stored=JSON.parse(localStorage.getItem(key));
-    if (Array.isArray(stored?.courses)) return {courses:stored.courses,start:stored.start||''};
+    const stored=JSON.parse(localStorage.getItem(scheduleKey));
+    if (Array.isArray(stored?.courses)) return {courses:stored.courses,start:stored.start||'',moves:stored.moves??[],demo:planningExampleActive()};
   } catch {}
-  return {courses:[],start:''};
+  return planningExampleActive()?exampleSchedule():{courses:[],start:'',moves:[]};
 }
 
-export function setupSchedule({show,openRoute}) {
+export function storeCampusSchedule(next) {
+  localStorage.setItem(scheduleKey,JSON.stringify(next));
+  dispatchEvent(new Event('campus-schedule-change'));
+}
+
+export function setupSchedule({show,openRoute,loadExample}) {
   const $=id=>document.getElementById(id);
   const start=$('term-start'), file=$('schedule-file'), status=$('schedule-status'), list=$('schedule-results');
-  let stored=readCampusSchedule(), preview=null, selected='today', generation=0;
+  const timetable=$('schedule-timetable'), weekNav=$('schedule-week-nav'), dialog=$('schedule-course-dialog');
+  let stored=readCampusSchedule(), preview=null, selected='all', generation=0, weekOffset=0;
   start.value=stored.start;
-  const activeOn=(course,date)=>classOnDate(course,date,start.value);
   const sorted=courses=>[...courses].sort((a,b)=>a.day-b.day||a.start.localeCompare(b.start));
+  const dateLabel=date=>date.slice(5).replace('-','/');
+  function node(tag,content,classes) {
+    const element=document.createElement(tag);
+    if (content) element.textContent=content;
+    if (classes) element.className=classes;
+    return element;
+  }
+  function openCourse(course,date) {
+    const from=course.movedFrom??date;
+    const original=course.movedFrom?stored.courses.find(row=>courseKey(row)===course.movedKey):course;
+    $('schedule-course-name').textContent=course.name;
+    $('schedule-course-info').textContent=`${date} · ${course.start}–${clockAt(courseEnd(course))} · ${course.place}`;
+    const route=$('schedule-course-route'), restore=$('schedule-move-restore'), form=$('schedule-move-form');
+    const edit=$('schedule-course-edit'), warning=$('schedule-move-warning');
+    route.hidden=!course.locationId;
+    route.onclick=()=>{dialog.close();openRoute({to:course.locationId});};
+    $('schedule-move-date').value=date;
+    $('schedule-move-time').value=course.start;
+    $('schedule-move-place').value=course.place;
+    warning.textContent='';
+    form.hidden=true;
+    edit.hidden=!original;
+    edit.onclick=()=>{form.hidden=false;};
+    restore.hidden=!course.movedFrom;
+    function save(moves) {
+      const next={...stored,moves};
+      if (!store(next)) {warning.textContent=status.textContent;return;}
+      dialog.close();
+      stored=next;
+      display();
+    }
+    const remaining=()=>stored.moves.filter(move=>move.from!==from||move.key!==courseKey(original));
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const to=$('schedule-move-date').value, time=$('schedule-move-time').value, place=$('schedule-move-place').value.trim();
+      if (!to||!time||!place) return;
+      const moves=remaining();
+      const key=courseKey(original), locationId=locationResults(place).find(item=>accessPoints.has(item.id))?.id??'';
+      const proposed={...original,start:time};
+      if (timeMinutes(time)+courseDuration(original)>1440) {warning.textContent='课程须在当天结束。';return;}
+      const clashes=classesOn({...stored,moves},to).some(row=>
+        (to!==from||courseKey(row)!==key)&&timeMinutes(row.start)<courseEnd(proposed)&&courseEnd(row)>timeMinutes(time));
+      if (clashes) {warning.textContent='该时段与另一节课重叠，请调整日期或时间。';return;}
+      save([...moves,{key,from,to,start:time,place,locationId}]);
+    };
+    restore.onclick=()=>{
+      const moves=remaining();
+      const overlaps=classesOn({...stored,moves},from).some(row=>courseKey(row)!==courseKey(original)
+        &&timeMinutes(row.start)<courseEnd(original)&&courseEnd(row)>timeMinutes(original.start));
+      if (overlaps) {form.hidden=false;warning.textContent='原时段已有课程，请先调整冲突课程。';return;}
+      save(moves);
+    };
+    dialog.showModal();
+  }
+  $('schedule-course-close').onclick=()=>dialog.close();
+  function showWeek(monday,today) {
+    const week=termWeek(monday,stored.start);
+    $('schedule-week-label').textContent=[week>0?'第 '+week+' 教学周':'',dateLabel(monday)+'–'+dateLabel(addDays(monday,6))].filter(Boolean).join(' · ');
+    timetable.replaceChildren();
+    const periods=node('div','','timetable-periods');
+    periods.append(node('div','节次','timetable-day'));
+    defaultCourseStarts.forEach((period,index)=>{
+      const label=node('div','','timetable-period');
+      label.append(node('strong',String(index+1)),node('small',period));
+      periods.append(label);
+    });
+    timetable.append(periods);
+    for (let i=0;i<7;i++) {
+      const date=addDays(monday,i);
+      const day=node('section','','timetable-column');
+      day.toggleAttribute('data-today',today===date);
+      day.append(node('h3','周'+'一二三四五六日'[i]+' '+dateLabel(date),'timetable-day'));
+      const grid=node('div','','timetable-blocks'), lanes=[];
+      for (const course of classesOn(stored,date)) {
+        const first=course.first;
+        const last=Math.min(12,first+course.last-course.first);
+        let lane=lanes.findIndex(rows=>rows.every(([a,b])=>last<a||first>b));
+        if (lane<0) {lane=lanes.length;lanes.push([]);}
+        lanes[lane].push([first,last]);
+        const card=node('button','','timetable-course');
+        card.type='button';
+        card.style.gridRow=first+' / '+(last+1);
+        card.style.gridColumn=String(lane+1);
+        card.dataset.color=String((course.name.codePointAt(0)+course.name.length)%4);
+        card.append(node('strong',course.name),node('span',course.place),node('small',course.movedFrom?'已调课 · '+course.start:course.start));
+        card.addEventListener('click',()=>openCourse(course,date));
+        grid.append(card);
+      }
+      grid.style.gridTemplateColumns='repeat('+Math.max(1,lanes.length)+',minmax(0,1fr))';
+      day.append(grid);
+      timetable.append(day);
+    }
+  }
   function display(mode=selected) {
     selected=mode;
     list.replaceChildren();
     const date=campusDay();
     let shownOn='';
     let rows=preview?preview.courses:stored.courses;
-    const all=rows;
-    if (!preview&&mode==='today') rows=rows.filter(course=>activeOn(course,date));
+    const weekly=!preview&&mode==='all'&&stored.courses.length>0;
+    weekNav.hidden=timetable.hidden=!weekly;
+    list.hidden=weekly;
+    for (const item of ['today','next','all']) $('schedule-'+item).setAttribute('aria-pressed',String(item===mode));
+    if (weekly) showWeek(addDays(date,1-weekday(date)+weekOffset*7),date);
+    if (!preview&&mode==='today') rows=classesOn(stored,date);
     if (!preview&&mode==='next') {
       const now=campusTime();
       rows=[];
       for (let i=0;i<=224&&!rows.length;i++) {
         const upcoming=addDays(date,i);
-        rows=sorted(all.filter(course=>activeOn(course,upcoming)&&(i||course.start>now))).slice(0,1);
+        rows=classesOn(stored,upcoming).filter(course=>i||course.start>now).slice(0,1);
         if (rows.length) shownOn=upcoming;
       }
     }
     status.textContent=preview?`待导入 ${rows.length} 门课程 · ${preview.warnings.length} 条需核对`:
-      !stored.courses.length?'请选择课表文件。':`${shownOn|| (mode==='today'?'今天':'课表')} · ${rows.length} 门课程`+
+      !stored.courses.length?'导入课表，或打开示例工作台体验。':weekly?[stored.demo?'模拟课表':'',!stored.start?'未设学期起始日 · 按每周展示':''].filter(Boolean).join(' · '):`${shownOn|| (mode==='today'?'今天':'课表')} · ${rows.length} 门课程`+
       (!start.value?' · 未设学期起始日，按每周展示':'');
+    if (weekly) return;
     for (const warning of preview?.warnings??[]) {
       const li=document.createElement('li');li.className='schedule-warning';li.textContent=warning;list.append(li);
     }
-    for (const row of sorted(rows)) {
+    for (const row of (preview?sorted(rows):rows)) {
       const li=document.createElement('li'); li.className='service-result';
       const h=document.createElement('h3');h.textContent=row.name;
       const meta=document.createElement('p');
       meta.textContent=`周${'一二三四五六日'[row.day-1]} · 第 ${row.first}${row.first===row.last?'':'–'+row.last} 节 · ${row.estimated?'约 ':''}${row.start} · ${row.place}`;
       li.append(h,meta);
-      if (row.locationId&&!preview) {
-        const button=document.createElement('button');
-        button.type='button';button.className='service-button';button.textContent='导航到上课楼';
-        button.addEventListener('click',()=>openRoute({to:row.locationId}));
+      if (!preview) {
+        const button=node('button','课程详情','service-button');
+        button.type='button';
+        button.addEventListener('click',()=>openCourse(row,shownOn||date));
         li.append(button);
       }
       list.append(li);
@@ -193,12 +296,12 @@ export function setupSchedule({show,openRoute}) {
     }
   });
   function store(next) {
-    try {localStorage.setItem(key,JSON.stringify(next));return true;}
+    try {storeCampusSchedule(next);return true;}
     catch {status.textContent='浏览器暂时无法保存课表。';return false;}
   }
   $('schedule-save').addEventListener('click',()=>{
     if (!preview?.courses.length) return;
-    const next={courses:preview.courses,start:start.value};
+    const next={courses:preview.courses,start:start.value,moves:[]};
     if (!store(next)) return;
     stored=next;
     preview=null;
@@ -220,6 +323,18 @@ export function setupSchedule({show,openRoute}) {
     Object.assign(document.createElement('a'),{href,download:'科文课表模板.csv'}).click();
     setTimeout(()=>URL.revokeObjectURL(href),500);
   });
+  $('schedule-week-prev').onclick=()=>{weekOffset--;display();};
+  $('schedule-week-current').onclick=()=>{weekOffset=0;display();};
+  $('schedule-week-next').onclick=()=>{weekOffset++;display();};
+  if (planningExampleActive()) $('schedule-demo').textContent='退出示例';
+  $('schedule-demo').onclick=loadExample;
+  function refresh() {
+    stored=readCampusSchedule();
+    start.value=stored.start;
+    display();
+  }
+  addEventListener('campus-schedule-change',refresh);
+  addEventListener('storage',event=>{if (event.key===scheduleKey) refresh();});
   for (const mode of ['today','next','all']) $('schedule-'+mode).addEventListener('click',()=>{preview=null;$('schedule-save').hidden=true;file.value='';display(mode);});
   return mode=>{show();display(mode??selected);};
 }

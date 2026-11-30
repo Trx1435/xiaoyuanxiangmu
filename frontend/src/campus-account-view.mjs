@@ -1,4 +1,6 @@
 import { showPanel } from './shell.mjs';
+import { byLocation } from './campus-services.mjs';
+import { pickupPointLabel,pickupPointStatus } from './pickup-policy.mjs';
 
 const $=id=>document.getElementById(id);
 const statusNames={pending:'待审核',approved:'已通过',rejected:'已退回',handed:'已现场交付'};
@@ -28,16 +30,17 @@ function button(label,handler) {
   return result;
 }
 
-export function setupCampusAccount() {
+export function setupCampusAccount({openRoute}={}) {
   const form=$('account-form'), status=$('account-status'), claimDialog=$('claim-dialog');
+  const pickupDialog=$('pickup-dialog'), pickupForm=$('pickup-form');
   const welcome=$('campus-welcome');
-  let mode='login', claimId='', refreshId=0, currentUser=null;
+  let mode='login', claimId='', refreshId=0, currentUser=null, pickupRecord, pickupMode;
   let welcomeSeen=false;
   try { welcomeSeen=sessionStorage.getItem(welcomeVisit)==='1'; } catch {}
   const message=text=>{status.textContent=text;};
 
   function syncHeading() {
-    $('account-title').textContent=currentUser?'账号与审核':
+    $('account-title').textContent=currentUser?'个人中心':
       ({login:'登录校园账号',register:'注册校园账号',setup:'初始化管理员'})[mode];
     $('account-subtitle').textContent=!currentUser&&mode==='register'?
       '填写真实姓名和 10 位校园编号，设置至少 6 位密码。提交后由校内审核员核对身份。':
@@ -64,6 +67,11 @@ export function setupCampusAccount() {
     form.querySelector('[data-account-name]').hidden=!creating;
     form.elements.name.disabled=!creating;
     form.elements.name.required=creating;
+    const registering=mode==='register';
+    form.querySelector('[data-account-phone]').hidden=!registering;
+    form.elements.phone.disabled=!registering;
+    form.elements.phone.required=registering;
+    $('account-verification-options').hidden=!registering;
     form.querySelector('[data-account-token]').hidden=mode!=='setup';
     form.elements.setupToken.disabled=mode!=='setup';
     form.elements.setupToken.required=mode==='setup';
@@ -79,6 +87,12 @@ export function setupCampusAccount() {
       const card=node('article','','account-row');
       card.append(node('strong',claim.title+' · '+statusNames[claim.status]),
         node('p',claim.reviewNote||'已提交，等待值班人员核对线索。'));
+      if (claim.custodyPoint&&['approved','rejected'].includes(claim.status)) {
+        const point=claim.custodyPoint;
+        const note=point.status==='paused'?'请联系值班人员确认领取地点 · ':claim.status==='approved'?'持校园卡到':'物品由保管点留存 · ';
+        card.append(node('p',note+pickupPointLabel(point)+'（'+pickupPointStatus(point)+'）'+(point.hours?' · '+point.hours:'')));
+        if (claim.status==='approved'&&point.status!=='paused'&&openRoute) card.append(button('导航到保管点',()=>openRoute({to:point.routeId??point.id})));
+      }
       container.append(card);
     }
   }
@@ -97,15 +111,23 @@ export function setupCampusAccount() {
     memo.placeholder='审核说明（退回时必填）';
     memo.setAttribute('aria-label','审核说明');
     const actions=node('div','','study-actions');
+    const phone=node('input');
+    phone.type='tel';
+    phone.inputMode='numeric';
+    phone.maxLength=11;
+    phone.placeholder='核对领取人联系电话';
+    phone.setAttribute('aria-label','联系电话');
     async function submit(value) {
       try {
-        await accountRequest(path,{status:value,note:memo.value,confirmed:confirmation.checked});
+        await accountRequest(path,{status:value,note:memo.value,confirmed:confirmation.checked,...approved&&{phone:phone.value}});
         await load('已保存审核结果。');
       } catch(error) {message(error.message);}
     }
     actions.append(button(approved?'确认现场交付':'审核通过',()=>void submit(approved?'handed':'approved')),
       button('退回申请',()=>void submit('rejected')));
-    card.append(label,memo,actions);
+    card.append(label,memo);
+    if (approved) card.append(phone);
+    card.append(actions);
     container.append(card);
   }
 
@@ -127,9 +149,26 @@ export function setupCampusAccount() {
       }
       message(notice||(user?.status==='pending'?'已提交身份资料，等待校内审核员核对。':''));
       if (user?.status!=='approved') return;
-      const own=await accountRequest('claims');
+      const [own,picked]=await Promise.all([accountRequest('claims'),accountRequest('pickups')]);
       if (id!==refreshId) return;
       fillClaimRows($('account-claims'),own.claims);
+      const activity=$('account-pickups');
+      activity.replaceChildren();
+      for (const receipt of picked.receipts) {
+        const row=node('article','','account-row');
+        const place=receipt.pointLabel??[byLocation.get(receipt.locationId)?.name,receipt.details].filter(Boolean).join(' · ');
+        row.append(node('strong',receipt.title+' · '+(receipt.returnedAt?'已归还':receipt.shouldReturn?'请归还到原保管位置':'已领取')),
+          node('p',place||'联系值班员确认归还位置。'));
+        if (!receipt.returnedAt&&!receipt.shouldReturn) row.append(button('我拿错了',()=>pickup(receipt,'appeal')));
+        activity.append(row);
+      }
+      for (const appeal of picked.appeals) {
+        const disposition={pending:'申诉待处理',return_requested:'已通知归还',returned:'已归还实物',closed:'申诉已处理'};
+        const row=node('article','','account-row');
+        row.append(node('strong',appeal.title+' · '+disposition[appeal.status]),node('p',appeal.note||'等待值班员联系。'));
+        activity.append(row);
+      }
+      if (!activity.childElementCount) activity.append(node('p','暂无领取或申诉记录。','service-result-status'));
       if (user.role!=='admin') return;
       const review=await accountRequest('review');
       if (id!==refreshId) return;
@@ -146,6 +185,7 @@ export function setupCampusAccount() {
           claim.claimantName+' · '+claim.campusId,
           '认领人描述 · '+claim.evidence,
           '拾获方核验特征 · '+(claim.custodyNote||'请向拾获人或保管点核对'),
+          ...(claim.custodyPoint?['保管点 · '+pickupPointLabel(claim.custodyPoint)]:[]),
         ],'claim-review/'+claim.id,true,claim.status==='approved');
       }
     } catch(error) { if(id===refreshId) message(error.message); }
@@ -209,6 +249,21 @@ export function setupCampusAccount() {
     catch(error) {message(error.message);}
   });
   $('claim-cancel').addEventListener('click',()=>claimDialog.close());
+  $('pickup-cancel').addEventListener('click',()=>pickupDialog.close());
+  pickupForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=$('pickup-submit'), values=Object.fromEntries(new FormData(pickupForm));
+    button.disabled=true;
+    try {
+      const recordId=pickupRecord.recordId??pickupRecord.id;
+      const appeal=pickupMode==='appeal';
+      await accountRequest(appeal?'pickup-appeals':'pickup',appeal?{recordId,explanation:values.explanation}:
+        {recordId,phone:values.phone,confirmed:pickupForm.elements.confirmed.checked});
+      pickupDialog.close();
+      open(appeal?'已提交领错情况，值班员会核对领取记录。':'已记录领取。领错时可在个人中心报告。');
+    } catch(error) {$('pickup-status').textContent=error.message;}
+    finally {button.disabled=false;}
+  });
   $('claim-form').addEventListener('submit',async event=>{
     event.preventDefault();
     const submit=event.target.querySelector('[type=submit]');
@@ -233,5 +288,25 @@ export function setupCampusAccount() {
       if (!claimDialog.open) claimDialog.showModal();
     } catch(error) {open(error.message);}
   }
-  return {open,claim,initialize};
+  function pickup(record,action) {
+    pickupRecord=record;
+    pickupMode=action;
+    pickupForm.reset();
+    const appeal=action==='appeal';
+    $('pickup-dialog-title').textContent=appeal?'申诉领错':'确认领取';
+    $('pickup-object').textContent=record.title;
+    $('pickup-status').textContent='';
+    $('pickup-submit').textContent=appeal?'提交说明':'确认已领取';
+    const simulation=document.documentElement.dataset.review==='interactive';
+    $('pickup-phone-label').hidden=appeal||simulation;
+    $('pickup-confirm-label').hidden=appeal;
+    $('pickup-appeal-label').hidden=!appeal;
+    pickupForm.elements.phone.disabled=appeal||simulation;
+    pickupForm.elements.confirmed.disabled=appeal;
+    pickupForm.elements.confirmed.required=!appeal;
+    pickupForm.elements.explanation.disabled=!appeal;
+    pickupForm.elements.explanation.required=appeal;
+    if (!pickupDialog.open) pickupDialog.showModal();
+  }
+  return {open,claim,pickup,initialize,accountStatus:async()=>(await accountRequest('session')).account?.status};
 }

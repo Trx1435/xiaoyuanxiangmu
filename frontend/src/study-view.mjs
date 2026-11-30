@@ -3,9 +3,11 @@ import { basicStudyPlan, campusDay, studyAvailability } from './study-plan.mjs';
 import { showPanel } from './shell.mjs';
 import { setupPlanner } from './planner-view.mjs';
 import { newLocalId } from './planner-core.mjs';
+import { planningExampleActive } from './planning-example.mjs';
 
 const $=id=>document.getElementById(id);
-const planKey='kewen-study-plans-v1', timerKey='kewen-focus-timer-v1';
+const exampleSuffix=planningExampleActive()?'-example':'';
+const planKey='kewen-study-plans-v1'+exampleSuffix, timerKey='kewen-focus-timer-v1'+exampleSuffix;
 const timerLength={work:25*60*1000,rest:5*60*1000};
 const example={start:'',courses:[
   {name:'数据分析',day:1,first:3,last:4,start:'10:00'},
@@ -124,8 +126,8 @@ function setupFocus({recordFocus,openStudy}) {
   };
 }
 
-export function setupStudyTools({openSchedule}) {
-  const planner=setupPlanner({openFocus:item=>openFocus(item),onOpen:()=>openStudy()});
+export function setupStudyTools({openSchedule,openRoute,openChatPlanner}) {
+  const planner=setupPlanner({openFocus:item=>openFocus(item),onOpen:()=>openStudy(),openSchedule,openRoute,openChatPlanner});
   const openFocus=setupFocus({recordFocus:planner.recordFocus,openStudy:()=>openStudy()});
   const info=$('study-schedule-info'), status=$('study-status'), summary=$('study-summary'), list=$('study-results');
   const goal=$('study-goal'), length=$('study-length'), button=$('study-generate');
@@ -136,6 +138,7 @@ export function setupStudyTools({openSchedule}) {
     schedule=source==='example'?example:readCampusSchedule();
     const count=new Set(schedule.courses.map(course=>course.name)).size;
     info.textContent=source==='example'?'示例课表 · 数据分析、软件工程、英语口语、计算机网络':
+      schedule.demo?`示例课表 · ${count} 门模拟课程`:
       count?`我的课表 · 已导入 ${count} 门课程${schedule.start?'':'，未设学期起始日，按每周上课估算'}`:
         '请先导入课表，也可以用示例课表体验。';
     button.disabled=!count;
@@ -180,6 +183,11 @@ export function setupStudyTools({openSchedule}) {
       });
       done.append(checkbox,' 完成');
       actions.append(makeButton('开始专注',()=>openFocus(item.course+' · '+item.task)),done);
+      if (source==='my'&&!item.done) actions.append(makeButton('加入每日计划',()=>{
+        const task={title:item.course+' · '+item.task,date:item.date,time:item.start,minutes:item.duration,
+          category:'review',generation:JSON.stringify(['study',item.course,item.task,item.date,item.start])};
+        planner.saveDraft({id:newLocalId(),plan:{title:'课表学习安排',kind:'course',start:item.date,end:item.date,stages:[],tasks:[task]}});
+      }));
       row.append(when,content,actions);
       list.append(row);
     }

@@ -81,11 +81,11 @@ body { background:var(--page); }
 .chat-form input { border:0; padding:9px 11px; font-size:16px; min-width:0; border-radius:8px; }
 .chat-form button { border-radius:8px; padding:7px 17px; }
 .chat-study-skills { display:grid; gap:6px; margin:13px 0; }
-.chat-study-skills button,.planner-toolbar [data-range] {
+.chat-study-skills button {
   border:1px solid #d1dfd4; border-radius:7px; padding:6px 9px; background:#fcfcf7; color:#375649; font-size:13px;
 }
 .chat-study-skills button { text-align:left; }
-.chat-study-skills button:hover,.chat-study-skills [aria-pressed="true"],.planner-toolbar [aria-pressed="true"] {
+.chat-study-skills button:hover,.chat-study-skills [aria-pressed="true"] {
   background:#e1eee5; border-color:#b8d3c0;
 }
 .campus-dock {
@@ -146,6 +146,12 @@ body { background:var(--page); }
 .workspace[data-map-only] .campus-dock { display:none; }
 .workspace .map[data-navigating] .map-actions { visibility:visible; }
 .workspace .map[data-navigating] .map-actions>.icon-button { display:none; }
+.workspace .map[data-navigating] .map-labels .pin { pointer-events:none; }
+.workspace .map[data-navigating] .map-labels [data-route-destination] { outline:2px solid #365a77; outline-offset:1px; }
+.map-grid-button { border:1px solid #ccd7cb; background:#fcfff9; color:#38594a; padding:5px 8px; border-radius:6px; align-self:center; font:inherit; font-size:12px; cursor:pointer; }
+.map-grid-button[aria-pressed="true"] { background:#e0eff0; border-color:#9ebbc4; color:#225b70; }
+.map-grid-info { position:absolute; z-index:4; top:69px; right:23px; max-width:88%; padding:5px 9px; border-radius:6px; border:1px solid #b2cacd; background:#f8fdfb; color:#2e6172; font-size:12px; pointer-events:none; }
+.workspace:not(:is([data-panel="home"],[data-panel="lost"],[data-panel="index"],[data-panel="tracker"],[data-panel="map"],[data-map-only])) .map-grid-info { visibility:hidden; }
 .workspace .map[data-navigating] .map-navigation { visibility:visible; bottom:143px; }
 .workspace .map[data-navigating]:not([data-inspecting]) .map-pan-pad { display:none; }
 @keyframes map-in { from { opacity:.62; transform:translateY(12px) scale(.985); } to { opacity:1; transform:none; } }
@@ -167,16 +173,7 @@ body { background:var(--page); }
 .pin-selected span,#pin-editor-status { font-size:12px; color:#4c6455; }
 .pin-choices { display:flex; flex-wrap:wrap; gap:4px; }
 .pin-card-foot button { flex:none; }
-.planner-toolbar { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:16px 0 8px; }
 #planner-filters { display:flex; gap:5px; }
-.planner-group { margin:10px 0; background:#fffefa; border:1px solid #dbe6dc; border-radius:12px; padding:10px; }
-.planner-group-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-.planner-group-head h3 { margin:0 0 4px; font-size:17px; }
-.planner-group-head p,.planner-task small { margin:0; color:var(--muted); font-size:13px; }
-.planner-group ul { list-style:none; margin:4px 0 0; padding:0; }
-.planner-task { display:grid; grid-template-columns:auto 1fr auto; gap:8px; align-items:center; border-top:1px solid #e2eae1; padding:7px 0; }
-.planner-task small { display:block; margin-top:2px; }
-.planner-task[data-done] strong { color:#60756a; text-decoration:line-through; }
 .study-schedule-detail { margin:16px 0; padding:10px; border:1px solid var(--line); border-radius:9px; background:#f9fbf6; }
 .study-schedule-detail summary { cursor:pointer; }
 .planner-dialog { max-height:86dvh; width:min(580px,calc(100% - 24px)); padding:17px; border:1px solid #c9d9cc; border-radius:12px; color:var(--ink); background:var(--panel); }
@@ -200,6 +197,122 @@ body { background:var(--page); }
 .planner-draft { width:min(100%,610px); }
 .planner-draft ol { margin:6px 0; padding-left:19px; font-size:13px; }
 .planner-draft ul { margin:4px 0; padding-left:20px; color:var(--muted); }
+
+.workspace :is(.study-panel,.schedule-panel) { width:min(100%,1440px); padding-inline:clamp(13px,3vw,44px); }
+.workspace:is([data-panel="study"],[data-panel="schedule"]) .directory { background:#f2f3e9; }
+.workspace:is([data-panel="study"],[data-panel="schedule"]) .campus-dock { display:none; }
+.plan-heading { display:flex; align-items:end; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:17px; }
+.plan-heading h2 { margin:0; color:#253e33; font-size:clamp(27px,3vw,40px); letter-spacing:-.035em; }
+.plan-heading p { margin:4px 0 0; color:#53675b; font-size:13px; }
+#planner-notice { margin:0 0 9px; }
+#planner-notice:empty { display:none; }
+.plan-workbench { display:grid; grid-template-columns:minmax(168px,.71fr) minmax(220px,1fr) minmax(325px,1.55fr); gap:12px; align-items:start; }
+.plan-card { min-width:0; border:1px solid #d9ded0; border-radius:13px; background:#fffefa; box-shadow:0 3px 9px #2b4e3610; padding:13px; }
+.plan-coach { margin-bottom:12px; }
+.plan-coach label { display:block; margin-bottom:6px; color:#304839; font-size:14px; font-weight:700; }
+.plan-coach-entry { display:flex; align-items:start; gap:8px; flex-wrap:wrap; }
+.plan-coach textarea { flex:1 1 360px; min-width:0; min-height:36px; padding:7px 9px; border:1px solid #cbd9ce; border-radius:6px; background:#fdfef9; font:inherit; color:var(--ink); resize:vertical; }
+.plan-chat-link { min-height:34px; padding:5px 7px; border:0; background:none; color:#37624b; font:inherit; font-size:13px; cursor:pointer; }
+.plan-chat-link:hover { text-decoration:underline; }
+#planner-coach-status { margin:7px 0 0; color:#53675b; font-size:13px; }
+#planner-coach-status:empty { display:none; }
+.repair-location-fields { display:flex; gap:8px; flex-wrap:wrap; }
+.repair-location-fields label { flex:1 1 190px; min-width:0; }
+.pickup-fields { display:grid; gap:7px; margin:7px 0; padding:9px; border:1px solid #cfdbcc; border-radius:7px; background:#f5f8ef; }
+.pickup-fields label { display:grid; gap:4px; font-size:13px; }
+.pickup-fields :is(input,select) { max-width:100%; padding:6px; border:1px solid #cbd9ce; border-radius:6px; font:inherit; color:#284639; }
+.pickup-fields p { margin:0; font-size:13px; }
+.plan-card-head { display:flex; justify-content:space-between; align-items:center; gap:6px 10px; margin-bottom:10px; }
+.plan-card-head h3,.plan-week>summary { margin:0; font-size:15px; letter-spacing:.02em; color:#304839; font-weight:730; }
+.plan-card-head h3 { padding-inline-start:8px; border-inline-start:3px solid #809b58; }
+.plan-card-head span { color:#53655a; font-size:12px; }
+.plan-text-button { border:0; background:#edf0e3; border-radius:6px; color:#456144; padding:5px 7px; font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
+.plan-calendar-week { display:grid; grid-template-columns:25px 1fr 25px; text-align:center; align-items:center; font-size:13px; margin:12px 0 6px; }
+.plan-calendar-week button { border:0; border-radius:4px; background:#f0f2e9; color:#3d5744; font:inherit; font-size:18px; cursor:pointer; }
+#planner-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; align-items:center; text-align:center; }
+.calendar-week-day { padding:4px 0; color:#526659; font-size:11px; }
+#planner-calendar button { position:relative; padding:0 0 2px; aspect-ratio:1.1; min-height:22px; border:1px solid transparent; border-radius:5px; color:#324739; background:transparent; font-size:12px; }
+#planner-calendar button:hover,#planner-calendar button[aria-current] { border-color:#b5c5a3; background:#eef2e6; }
+#planner-calendar button[data-outside] { color:#65716a; opacity:.7; }
+#planner-calendar button[aria-pressed="true"] { background:#3f674f; color:#fff; opacity:1; }
+#planner-calendar button[data-events]::after { content:""; position:absolute; width:3px; height:3px; background:currentColor; border-radius:50%; bottom:2px; left:calc(50% - 1.5px); }
+.plan-calendar-summary { margin-top:13px; padding:12px; border-radius:7px; background:#eef2e4; color:#385341; }
+.plan-calendar-summary strong { display:block; font-size:21px; line-height:1.25; letter-spacing:-.035em; }
+.plan-calendar-summary small,.plan-calendar-summary p { display:block; margin:3px 0 0; font-size:12px; }
+.agenda-entry { display:grid; grid-template-columns:47px minmax(0,1fr); gap:8px; border-top:1px solid #e8eadf; padding:7px 0; }
+.agenda-time { padding-top:3px; font-variant-numeric:tabular-nums; font-size:13px; }
+.agenda-time small { display:block; color:#506659; font-size:11px; margin-top:3px; }
+.agenda-content { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 8px; background:#f8f0e0; border-radius:7px; border-inline-start:3px solid #ad8142; padding:7px 8px; }
+.agenda-entry[data-course] .agenda-content { background:#e9f0e4; border-color:#769160; }
+.agenda-entry[data-done] .agenda-content strong { text-decoration:line-through; }
+.agenda-content strong { grid-column:1; font-size:13px; overflow-wrap:anywhere; }
+.agenda-content :is(small,span) { grid-column:1; font-size:11px; color:#53655a; }
+.agenda-content .agenda-clash { color:#982f29; font-weight:650; }
+.agenda-content button { grid-area:2 / 2 / span 2; align-self:center; justify-self:end; white-space:nowrap; }
+.agenda-content button,.agenda-unscheduled button,.plan-task-actions button,.plan-track-name:is(button) { border:0; padding:3px 0; color:#3d644a; background:transparent; font:inherit; font-size:11px; font-weight:680; }
+.agenda-content button:hover,.agenda-unscheduled button:hover,.plan-task-actions button:hover,.plan-track-name:is(button):hover { text-decoration:underline; }
+.agenda-unscheduled { border-top:1px dashed #ccd6c5; margin-top:7px; padding-top:8px; }
+.agenda-unscheduled h4 { margin:0 0 3px; color:#5a6b60; font-size:12px; }
+.agenda-unscheduled button { display:block; text-align:left; }
+.plan-board #planner-filters { flex-wrap:wrap; margin-bottom:10px; }
+.plan-board #planner-filters button { border:1px solid #dce3d7; background:#fafbf6; padding:4px 7px; border-radius:5px; color:#486352; font-size:12px; }
+.plan-board #planner-filters button[aria-pressed="true"] { background:#e7efdc; border-color:#b1c6a8; color:#294d39; }
+.plan-columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.plan-lane { min-width:0; padding:6px; border-radius:7px; min-height:122px; background:#f2efdf; }
+.plan-lane[data-state="doing"] { background:#e5eeef; }
+.plan-lane[data-state="done"] { background:#e9ede0; }
+.plan-lane h4 { display:flex; justify-content:space-between; gap:2px; margin:2px 0 6px; color:#35483b; font-size:12px; }
+.plan-lane h4 span { padding:0 4px; border-radius:4px; background:#ffffffad; font-variant-numeric:tabular-nums; }
+.plan-task-card { display:grid; gap:3px; border:1px solid #dedfd3; border-radius:6px; background:#fffefa; padding:6px; margin:0 0 5px; }
+.plan-task-card :is(strong,small,p) { overflow-wrap:anywhere; }
+.plan-task-card strong { font-size:12px; line-height:1.4; }
+.plan-task-card :is(small,p) { margin:0; color:#52635a; font-size:10.5px; }
+.plan-task-actions { display:flex; flex-wrap:wrap; gap:0 5px; }
+.plan-empty { color:#59695e; font-size:12px; margin:8px 0; }
+.plan-week { margin-top:12px; overflow:auto; }
+.plan-week>summary { cursor:pointer; }
+.plan-week-actions { display:flex; justify-content:end; margin-top:-21px; margin-bottom:9px; }
+.plan-track { display:grid; grid-template-columns:minmax(98px,1.55fr) repeat(7,minmax(37px,1fr)); gap:4px; min-width:370px; align-items:center; }
+.plan-track-label,.plan-track-date,.plan-track-name { font-size:11px; color:#51665a; text-align:center; padding:5px; background:#f1f3eb; border-radius:5px; }
+.plan-track-name,.plan-track-label { grid-column:1; text-align:left; }
+.plan-track-date[data-selected] { color:#28523b; background:#e4eedb; font-weight:700; }
+.plan-track-bar { border-radius:5px; padding:4px; background:linear-gradient(90deg,#a9c49a var(--progress),#dfead6 var(--progress)); text-align:center; color:#294430; font-size:11px; }
+.schedule-import { background:#fafbf4; border:1px solid #dce1d1; border-radius:8px; padding:8px 12px; margin-bottom:9px; }
+.schedule-import summary { color:#3c5c47; font-size:14px; cursor:pointer; }
+.schedule-filters button[aria-pressed="true"] { background:#e1ecd6; color:#294a35; }
+.schedule-week-nav { display:flex; align-items:center; gap:8px; margin:12px 0 4px; }
+.schedule-week-nav strong { color:#355341; font-size:14px; }
+.timetable-scroll { overflow:auto; }
+.timetable { --period-height:49px; display:grid; grid-template-columns:57px repeat(7,minmax(97px,1fr)); min-width:752px; border:1px solid #dce2d3; border-radius:12px; background:#fffefa; overflow:hidden; }
+.timetable-day { margin:0; height:37px; display:grid; place-items:center; border-bottom:1px solid #dce2d3; background:#f0f2e8; color:#40584a; font-size:12px; }
+.timetable-column[data-today] .timetable-day { background:#dce9d3; color:#284832; }
+.timetable-column { border-inline-start:1px solid #e4e8dd; }
+.timetable-period { display:grid; justify-items:center; align-content:center; height:var(--period-height); border-bottom:1px solid #edf0e5; color:#465f50; font-size:12px; }
+.timetable-period small { color:#607165; font-variant-numeric:tabular-nums; font-size:10px; }
+.timetable-blocks { display:grid; grid-template-rows:repeat(12,var(--period-height)); background:repeating-linear-gradient(180deg,#fffefa 0,#fffefa calc(var(--period-height) - 1px),#edf0e5 calc(var(--period-height) - 1px),#edf0e5 var(--period-height)); }
+.timetable-course { min-width:0; margin:2px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; overflow:auto; padding:3px 6px; border:1px solid #bccaad; border-inline-start-width:3px; border-radius:6px; background:#e9f0df; text-align:left; color:#284334; font:inherit; font-size:11px; }
+.timetable-course[data-color="1"] { background:#e6eef0; border-color:#afc7cd; }
+.timetable-course[data-color="2"] { background:#f5ead9; border-color:#dabd8e; }
+.timetable-course[data-color="3"] { background:#ece8f3; border-color:#c8b9d6; }
+.timetable-course:hover { filter:brightness(.96); }
+.timetable-course strong { font-size:12px; }
+#schedule-move-form { margin-top:12px; }
+@media(max-width:900px) {
+  .plan-workbench { grid-template-columns:minmax(145px,.56fr) minmax(210px,1fr); }
+  .plan-board { grid-column:1/-1; }
+}
+@media(max-width:535px) {
+  .plan-workbench { display:flex; flex-direction:column; gap:9px; }
+  .plan-workbench>.plan-card { width:100%; }
+  .plan-agenda { order:-1; }
+  .plan-calendar { order:2; }
+  .plan-card { padding:10px; }
+  #planner-calendar button { aspect-ratio:auto; min-height:24px; }
+  .plan-heading { margin-bottom:10px; gap:6px; }
+  .plan-coach textarea { flex-basis:100%; }
+  .map-grid-info { top:53px; right:8px; }
+  .plan-lane,.plan-task-card { padding:5px; }
+}
 @media(max-width:730px) {
   :root { --header-height:52px; }
   .workspace .tool-rail { gap:4px; padding:0 7px; }
@@ -217,6 +330,10 @@ body { background:var(--page); }
   .campus-dock { left:10px; bottom:31px; }
   .workspace:is([data-panel="lost"],[data-panel="index"],[data-panel="tracker"]) { grid-template-rows:var(--header-height) clamp(206px,40dvh,350px) minmax(0,1fr); }
   .workspace[data-panel="lost"] .campus-dock { display:none; }
+  .workspace[data-panel="lost"]:has(#service-compose:not([hidden])) { grid-template-rows:var(--header-height) minmax(0,1fr); }
+  .workspace[data-panel="lost"]:has(#service-compose:not([hidden])) .directory { grid-row:2; }
+  .workspace[data-panel="lost"]:has(#service-compose:not([hidden]))
+    :is(.map,#service-scope,#service-actions,#service-search,#lost-filters,#service-status,#service-results,.review-identity) { display:none; }
   .map-caption { left:12px; top:17px; }
   .workspace .map[data-navigating] .map-navigation { right:6px; bottom:163px; }
   .workspace .pin-editor { bottom:12px; left:8px; width:min(370px,calc(100% - 16px)); }

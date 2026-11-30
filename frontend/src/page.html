@@ -30,7 +30,7 @@
       <div class="campus-account-entry" aria-label="校园账号">
         <button type="button" id="campus-header-login" data-account-entry="login">登录</button>
         <button type="button" id="campus-header-register" data-account-entry="register">注册账号</button>
-        <button type="button" id="campus-header-profile" data-account-entry="profile" hidden>我的账号</button>
+        <button type="button" id="campus-header-profile" data-account-entry="profile" hidden>个人中心</button>
       </div>
     </nav>
     <aside id="campus-dock" class="campus-dock" aria-label="校园小助手">
@@ -46,7 +46,7 @@
         <details id="learning-tools" class="tool-category">
           <summary>学习工具 <span aria-hidden="true">⌃</span></summary>
           <div class="secondary-nav">
-            <button type="button" id="show-study" aria-pressed="false">学习计划</button>
+            <button type="button" id="show-study" aria-pressed="false">我的计划</button>
             <button type="button" id="show-schedule" aria-pressed="false">课程表</button>
             <button type="button" id="show-focus" aria-pressed="false">番茄钟</button>
           </div>
@@ -56,9 +56,9 @@
           <div class="secondary-nav">
             <button type="button" id="show-index" aria-pressed="false">找楼栋</button>
             <button type="button" id="show-tracker" aria-pressed="false">寻物追踪</button>
-            <button type="button" id="show-services" aria-pressed="false">报修与登记</button>
-            <button type="button" id="show-reference" aria-pressed="false">路线材料</button>
-            <button type="button" id="show-account" aria-pressed="false">账号与审核</button>
+            <button type="button" id="show-services" aria-pressed="false">校园报修</button>
+            <button type="button" id="show-pickup-points" aria-pressed="false">失物保管点</button>
+            <button type="button" id="show-account" aria-pressed="false">个人中心</button>
           </div>
         </details>
       </div>
@@ -82,7 +82,9 @@
         <button type="button" id="map-maximize" class="icon-button" aria-label="放大地图界面" title="放大地图界面" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
         </button>
+        <button type="button" id="toggle-position-grid" class="map-grid-button" aria-pressed="false" aria-controls="position-grid-info">显示定位格网</button>
       </div>
+      <output id="position-grid-info" class="map-grid-info" hidden></output>
       <div id="map-labels" class="map-labels"></div>
       <div id="lost-pins" class="map-labels lost-pins" aria-label="失物登记点"></div>
       <div id="tracker-map-labels" class="map-labels tracker-map-layer" aria-label="寻物任务地点"></div>
@@ -206,6 +208,12 @@
           <h2>校园助手</h2>
           <p id="service-scope">查询地点与本站登记。</p>
         </div>
+        <div class="service-actions" id="service-actions" hidden>
+          <button type="button" class="service-primary" id="register-found" hidden>我捡到了</button>
+          <button type="button" class="service-button" id="register-first"></button>
+          <button type="button" class="service-button" id="show-found-records" hidden>找可认领拾物</button>
+          <button type="button" class="service-button" id="service-account">个人中心</button>
+        </div>
         <div class="service-modes" id="service-modes" role="group" aria-label="查询类型"></div>
         <form id="service-search" class="service-search">
           <label for="service-query" id="service-query-label">地点或房间号</label>
@@ -219,22 +227,21 @@
           <label>颜色<select id="lost-color"><option value="">全部颜色</option><option value="白">白色</option><option value="黑">黑色</option><option value="灰">灰色</option><option value="蓝">蓝色</option><option value="红">红色</option><option value="绿">绿色</option><option value="黄">黄色</option><option value="粉">粉色</option><option value="紫">紫色</option><option value="橙">橙色</option><option value="棕">棕色</option><option value="银">银色</option><option value="米">米色</option></select></label>
           <label>地点<select id="lost-place"><option value="">全校</option></select></label>
           <label>日期<input type="date" id="lost-date"></label>
-          <label class="lost-demo-option"><input type="checkbox" id="lost-demo"> 展示示例</label>
+          <label class="lost-demo-option" id="lost-demo-control"><input type="checkbox" id="lost-demo"> 查看只读示例</label>
           <label class="lost-demo-option"><input type="checkbox" id="lost-include-closed"> 含已结束登记</label>
           <p id="lost-legend">红点上的数字是当前筛选下的登记数。点红点可查看该地点的记录。</p>
           <button type="button" class="service-button" id="lost-clear-location" hidden>查看全部地点</button>
         </div>
-        <div class="service-actions" id="service-actions" hidden>
-          <button type="button" class="service-button" id="register-first"></button>
-          <button type="button" class="service-button" id="register-found" hidden>登记拾获</button>
-          <button type="button" class="service-button" id="service-account">登录与身份审核</button>
-        </div>
+        <p id="service-repair-access" class="service-result-status" role="status" hidden></p>
         <form class="service-compose" id="service-compose" hidden>
           <div class="service-form-title">
             <h3 id="service-form-title">登记</h3>
             <button class="service-button" type="button" id="cancel-report">取消</button>
           </div>
-          <label>地点 <select name="locationId" id="report-location"></select></label>
+          <div class="repair-location-fields">
+            <label id="report-location-filter" hidden>搜索楼栋 <input type="search" id="report-location-search" placeholder="例如 匠心楼、第一食堂" autocomplete="off"></label>
+            <label>地点 <select name="locationId" id="report-location"></select></label>
+          </div>
           <div class="report-pin" id="report-pin" hidden>
             <button type="button" class="service-button" id="report-gps">使用当前位置</button>
             <button type="button" class="service-button" id="report-pick">在地图标红点</button>
@@ -244,8 +251,15 @@
           <label><span id="report-title-label">物品名称</span><input name="title" type="text" minlength="2" maxlength="70" required></label>
           <label id="report-item-category">物品类别 <select name="itemKey"></select></label>
           <label data-custom-item hidden>自定义物品名 <input name="customName" maxlength="32" disabled></label>
-          <label>公开说明<textarea name="details" rows="3" maxlength="500"></textarea></label>
+          <label><span id="report-details-label">公开说明</span><textarea name="details" rows="3" maxlength="500"></textarea></label>
           <label id="report-custody-note" hidden>供审核员核对的独有特征<textarea name="custodyNote" rows="2" maxlength="350" disabled></textarea></label>
+          <section id="report-pickup-fields" class="pickup-fields" hidden aria-label="分类和保管">
+            <label>参考估值（元，可选）<input type="number" name="estimatedValue" min="0" max="1000000" step="0.01" placeholder="按已知同型号参考价填写"></label>
+            <a id="report-price-reference" target="_blank" rel="noopener noreferrer" hidden>查看同型号的公开报价</a>
+            <p id="report-pickup-category" class="service-hint" role="status"></p>
+            <label id="report-pickup-location">失物保管点<select id="report-pickup-point" name="pickupPointId"></select></label>
+            <button type="button" class="service-button" id="report-pickup-route" hidden>导航到该楼栋入口</button>
+          </section>
           <span class="service-hint" id="report-hint"></span>
           <button class="service-primary" id="save-report" type="submit">保存登记</button>
           <p id="report-message" role="status" hidden></p>
@@ -254,30 +268,89 @@
         <ul id="service-results" class="service-results"></ul>
       </section>
       <section id="schedule" class="service-panel schedule-panel" aria-label="课程表" hidden>
-        <div class="service-heading"><h2>课程表</h2><p>导入 Excel 或 CSV，查看课程并导航到楼门。</p></div>
-        <div class="schedule-input">
+        <div class="service-heading"><h2>课程表</h2></div>
+        <details class="schedule-import"><summary>导入和设置课表</summary><div class="schedule-input">
           <label>学期第一周周一 <input id="term-start" type="date"></label>
           <label>课表文件 <input id="schedule-file" type="file" accept=".xlsx,.csv"></label>
           <button type="button" class="service-button" id="schedule-template">下载 CSV 模板</button>
           <button type="button" class="service-primary" id="schedule-save" hidden>确认导入</button>
-        </div>
+        </div></details>
         <div class="schedule-filters">
+          <button type="button" class="service-button" id="schedule-all">整周课表</button>
           <button type="button" class="service-button" id="schedule-today">今天课程</button>
           <button type="button" class="service-button" id="schedule-next">下一节课</button>
-          <button type="button" class="service-button" id="schedule-all">整周课表</button>
-          <button type="button" class="service-primary" id="schedule-study">根据课表安排学习</button>
+          <button type="button" class="service-button" id="schedule-demo">试用示例</button>
+          <button type="button" class="service-primary" id="schedule-study">打开我的计划</button>
+        </div>
+        <div id="schedule-week-nav" class="schedule-week-nav" hidden>
+          <button type="button" class="service-button" id="schedule-week-prev" aria-label="上一周">‹</button>
+          <strong id="schedule-week-label" aria-live="polite"></strong>
+          <button type="button" class="service-button" id="schedule-week-next" aria-label="下一周">›</button>
+          <button type="button" class="service-button" id="schedule-week-current">本周</button>
         </div>
         <p id="schedule-status" role="status" class="service-result-status"></p>
+        <div class="timetable-scroll"><div id="schedule-timetable" class="timetable" hidden></div></div>
         <ul id="schedule-results" class="service-results"></ul>
+        <dialog id="schedule-course-dialog" class="planner-dialog" aria-labelledby="schedule-course-name">
+          <header class="pin-card-head"><h3 id="schedule-course-name"></h3><button type="button" id="schedule-course-close" class="service-button">关闭</button></header>
+          <p id="schedule-course-info"></p>
+          <div class="study-actions">
+            <button type="button" class="service-primary" id="schedule-course-route">导航到上课楼</button>
+            <button type="button" class="service-button" id="schedule-course-edit">临时调课</button>
+            <button type="button" class="service-button" id="schedule-move-restore">恢复原课时</button>
+          </div>
+          <form class="planner-form" id="schedule-move-form" hidden>
+            <label>改到哪天 <input id="schedule-move-date" type="date" required></label>
+            <label>开始时间 <input id="schedule-move-time" type="time" required></label>
+            <label>上课地点 <input id="schedule-move-place" maxlength="90" required></label>
+            <p id="schedule-move-warning" role="status"></p>
+            <button type="submit" class="service-primary">保存调课</button>
+          </form>
+        </dialog>
       </section>
       <section id="study-panel" class="service-panel study-panel" aria-labelledby="study-title" hidden>
-        <div class="service-heading"><h2 id="study-title">学习计划</h2><p id="study-schedule-info"></p></div>
+        <header class="plan-heading">
+          <div><h2 id="study-title">我的计划</h2><p id="study-schedule-info"></p></div>
+          <div class="study-actions">
+            <button type="button" class="service-button" id="planner-example">试用示例</button>
+            <button type="button" class="service-button" id="planner-open-course">查看课表</button>
+          </div>
+        </header>
+        <form id="planner-coach" class="plan-card plan-coach">
+          <label for="planner-coach-input">你想安排什么？</label>
+          <div class="plan-coach-entry">
+            <textarea id="planner-coach-input" rows="1" maxlength="280" placeholder="例如：今天先做数据库作业，再复习英语，留 60 分钟。" required></textarea>
+            <button type="submit" class="service-primary" id="planner-agent">生成计划</button>
+            <button type="button" class="plan-chat-link" id="planner-chat">去智能对话 <span aria-hidden="true">↗</span></button>
+          </div>
+          <p id="planner-coach-status" role="status"></p>
+        </form>
         <div id="planner-workspace">
-          <div class="planner-toolbar"><div id="planner-filters" role="group" aria-label="任务时间">
-            <button type="button" data-range="today" aria-pressed="true">今天</button><button type="button" data-range="week">本周</button><button type="button" data-range="all">全部</button>
-          </div><div class="study-actions"><button type="button" class="service-button" id="planner-new">新建计划</button><button type="button" class="service-primary" id="planner-add">添加任务</button></div></div>
           <p id="planner-notice" class="service-result-status" role="status"></p>
-          <div id="planner-list"></div>
+          <div class="plan-workbench">
+            <aside class="plan-card plan-calendar" aria-labelledby="planner-calendar-title">
+              <header class="plan-card-head"><h3 id="planner-calendar-title">日历</h3><button type="button" class="plan-text-button" id="planner-today">今天</button></header>
+              <div class="plan-calendar-week"><button type="button" id="planner-prev" aria-label="上一月">‹</button><strong id="planner-month"></strong><button type="button" id="planner-next" aria-label="下一月">›</button></div>
+              <div id="planner-calendar"></div>
+              <div class="plan-calendar-summary" id="planner-calendar-summary"></div>
+            </aside>
+            <section class="plan-card plan-agenda" aria-labelledby="planner-day-title">
+              <header class="plan-card-head"><h3 id="planner-day-title">每日计划</h3><span id="planner-day-count"></span></header>
+              <div id="planner-agenda"></div>
+            </section>
+            <section class="plan-card plan-board" aria-labelledby="planner-board-title">
+              <header class="plan-card-head"><h3 id="planner-board-title">任务看板</h3><button type="button" class="plan-text-button" id="planner-add">＋ 添加任务</button></header>
+              <div id="planner-filters" role="group" aria-label="任务时间">
+                <button type="button" data-range="today" aria-pressed="true">所选日</button><button type="button" data-range="week" aria-pressed="false">所选周</button><button type="button" data-range="all" aria-pressed="false">全部</button>
+              </div>
+              <div id="planner-list" class="plan-columns"></div>
+            </section>
+          </div>
+          <details class="plan-card plan-week" open>
+            <summary>本周进度</summary>
+            <div class="plan-week-actions"><button type="button" class="service-button" id="planner-new">新建计划</button></div>
+            <div id="planner-progress"></div>
+          </details>
         </div>
         <details class="study-schedule-detail" id="study-schedule-detail"><summary>根据课表安排一周</summary>
         <form id="study-form" class="study-form">
@@ -393,6 +466,8 @@
           <form id="account-form" class="account-form">
             <label>校园编号（10 位数字） <input name="campusId" inputmode="numeric" pattern="[0-9]{10}" minlength="10" maxlength="10" autocomplete="username" required></label>
             <label data-account-name hidden>真实姓名 <input name="name" maxlength="40" autocomplete="name" disabled></label>
+            <label data-account-phone hidden>联系电话 <input name="phone" type="tel" inputmode="numeric" pattern="1[3-9][0-9]{9}" maxlength="11" autocomplete="tel-national" disabled></label>
+            <p id="account-verification-options" class="service-hint" hidden>当前由值班员核对校园身份。学生证照片与学校统一身份认证待学校授权接入。</p>
             <label>密码（至少 6 位） <input name="password" type="password" minlength="6" maxlength="128" autocomplete="current-password" required></label>
             <label data-account-token hidden>本机初始化凭据 <input name="setupToken" type="password" autocomplete="off" disabled></label>
             <button class="service-primary" type="submit">登录</button>
@@ -407,12 +482,22 @@
           <form id="account-resubmit" class="account-form" hidden>
             <label>更正姓名 <input name="name" maxlength="40" required></label><button type="submit" class="service-primary">重新提交审核</button>
           </form>
-          <div id="account-membership" hidden><h3>我的认领</h3><div id="account-claims"></div></div>
+          <div id="account-membership" hidden><h3>我的认领</h3><div id="account-claims"></div><h3>我的领取与申诉</h3><div id="account-pickups"></div></div>
           <div id="account-review" hidden>
             <h3>身份审核</h3><div id="account-applicants"></div>
             <h3>认领与交付</h3><div id="account-claim-review"></div>
           </div>
         </div>
+      </section>
+      <section id="pickup-points" class="service-panel" aria-labelledby="pickup-points-title" hidden>
+        <div class="service-heading"><h2 id="pickup-points-title">失物保管点</h2><p>路线到保管点所在的楼栋或校园地点入口。开放时间和楼内位置见各点详情。</p></div>
+        <div class="pickup-fields">
+          <label>从这里出发<select id="pickup-origin"></select></label>
+          <div class="study-actions"><button class="service-button" id="pickup-locate" type="button">用我的位置</button><button class="service-primary" id="pickup-nearest" type="button">导航到最近拟设点</button></div>
+          <button type="button" id="pickup-refresh" class="service-button">刷新保管点</button>
+          <p id="pickup-points-status" role="status"></p>
+        </div>
+        <ul class="service-results" id="pickup-points-list"></ul>
       </section>
       <section id="route-material" class="service-panel" aria-label="路线材料对照" hidden>
         <div class="service-heading"><h2>路线材料对照</h2><p>材料的 35 个地点与原始距离矩阵。材料路网为示意重建。</p></div>
@@ -441,9 +526,21 @@
     <form id="claim-form" class="planner-form">
       <h2 id="claim-title">申请认领</h2>
       <p id="claim-object"></p>
-      <label>遗失经过与独有特征<textarea name="evidence" rows="4" minlength="8" maxlength="500" required placeholder="例如遗失时间、隐蔽划痕、独特配件或其他归属线索"></textarea></label>
+      <label>认领申请说明（至少 8 字）<textarea name="evidence" rows="4" minlength="8" maxlength="500" required placeholder="写下遗失经过，以及只有你知道的划痕、配件或其他特征"></textarea></label>
+      <small>申请说明仅用于你的认领记录和值班人员核验。</small>
       <p id="claim-status" role="status"></p>
-      <div class="study-actions"><button class="service-primary" type="submit">提交审核</button><button class="service-button" id="claim-cancel" type="button">取消</button></div>
+      <div class="study-actions"><button class="service-primary" type="submit">提交认领申请</button><button class="service-button" id="claim-cancel" type="button">取消</button></div>
+    </form>
+  </dialog>
+  <dialog id="pickup-dialog" class="planner-dialog" aria-labelledby="pickup-dialog-title">
+    <form id="pickup-form" class="planner-form">
+      <h2 id="pickup-dialog-title"></h2>
+      <p id="pickup-object"></p>
+      <label id="pickup-phone-label">领取人联系电话 <input name="phone" type="tel" inputmode="numeric" maxlength="11" pattern="1[3-9][0-9]{9}" autocomplete="tel-national"></label>
+      <label id="pickup-confirm-label" class="account-check"><input name="confirmed" type="checkbox">我已到登记地点拿到该物品</label>
+      <label id="pickup-appeal-label" hidden>情况说明<textarea name="explanation" rows="4" minlength="8" maxlength="500"></textarea></label>
+      <p id="pickup-status" role="status"></p>
+      <div class="study-actions"><button class="service-primary" type="submit" id="pickup-submit"></button><button class="service-button" type="button" id="pickup-cancel">取消</button></div>
     </form>
   </dialog>
   <script>/* CAMPUS_JS */</script>

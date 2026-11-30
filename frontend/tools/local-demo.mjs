@@ -34,6 +34,22 @@ if (db.prepare('PRAGMA user_version').get().user_version<4) {
   }
   catch(error) {db.exec('ROLLBACK');throw error;}
 }
+if (db.prepare('PRAGMA user_version').get().user_version<5) {
+  const migration=await readFile(new URL('../drizzle/0005_pickup_custody.sql',import.meta.url),'utf8');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (db.prepare('PRAGMA user_version').get().user_version<5) db.exec(migration+'\nPRAGMA user_version=5;');
+    db.exec('COMMIT');
+  } catch(error) {db.exec('ROLLBACK');throw error;}
+}
+if (db.prepare('PRAGMA user_version').get().user_version<6) {
+  const migration=await readFile(new URL('../drizzle/0006_campus_operations.sql',import.meta.url),'utf8');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (db.prepare('PRAGMA user_version').get().user_version<6) db.exec(migration+'\nPRAGMA user_version=6;');
+    db.exec('COMMIT');
+  } catch(error) {db.exec('ROLLBACK');throw error;}
+}
 let adminToken=process.env.CAMPUS_ADMIN_SETUP_TOKEN;
 if (standalone&&!adminToken&&!db.prepare("SELECT 1 FROM campus_accounts WHERE role='admin'").get()) {
   const tokenFile=new URL('admin-setup.token',runtime);

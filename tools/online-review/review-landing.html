@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>科文学院 3D 校园助手与失物招领 · 评审演示</title>
+<style>
+  :root{color-scheme:light;--ink:#16382d;--green:#235a44;--paper:#f2f5ec;--line:#cddccf;--muted:#425b51}
+  *{box-sizing:border-box}body{margin:0;background:var(--paper);font:16px/1.65 "Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink)}
+  header,main{width:min(1120px,calc(100% - 40px));margin-inline:auto}
+  header{padding:20px 0 17px;border-bottom:1px solid var(--line);font-weight:700}
+  .hero{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:40px;align-items:center;padding:40px 0 29px}
+  h1{font-size:clamp(35px,5.4vw,66px);line-height:1.1;letter-spacing:-.05em;margin:0 0 15px}
+  h2{font-size:22px;margin:0 0 8px}p{margin:0 0 14px;color:var(--muted)}
+  figure{margin:0;min-width:0}
+  figure img{display:block;width:100%;height:auto;object-fit:contain;border:1px solid var(--line);border-radius:9px;background:#e7eddf}
+  figcaption{margin-top:7px;color:var(--muted);font-size:13px}
+  .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px;align-items:center}
+  a,button{color:var(--green);font:inherit}a:focus-visible,button:focus-visible{outline:3px solid #498e6b;outline-offset:3px}
+  .btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 13px;border:1px solid #96af9c;border-radius:7px;background:#fffef9;color:var(--ink);font-weight:700;text-decoration:none}
+  .primary{background:var(--green);border-color:var(--green);color:white}
+  .practice{border-top:1px solid var(--line);padding:19px 0 30px}
+  ol{margin:0 0 11px;padding-inline-start:1.4em}li+li{margin-top:4px}
+  form{margin:0}button{cursor:pointer}
+  @media(max-width:720px){header,main{width:calc(100% - 28px)}.hero{grid-template-columns:1fr;gap:16px;padding-top:26px}}
+</style>
+</head>
+<body>
+<header>科文学院 · 潘安湖校区评审演示</header>
+<main>
+  <div class="hero">
+    <div>
+      <h1>3D 校园助手<br>与失物招领</h1>
+      <p>可直接体验校园导览、失物登记、认领审核和归还。</p>
+      <p>本页启用虚构评审身份。每个浏览器有独立的模拟台账，请使用模拟资料。</p>
+      <div class="actions">
+        <a class="btn primary" href="/campus/">打开 3D 校园</a>
+        <a class="btn" href="/admin/">打开管理后台</a>
+      </div>
+    </div>
+    <figure>
+      <img src="/preview-campus.png" alt="科文学院 3D 校园导览实际画面" width="1440" height="900">
+      <figcaption>潘安湖校区 · 3D 地图运行画面</figcaption>
+    </figure>
+  </div>
+  <section class="practice">
+    <h2>试一次认领与归还</h2>
+    <ol>
+      <li>点「体验拾获与认领」。白色充电宝可直接确认领取，蓝色无线耳机需要申请认领。</li>
+      <li>在后台的「认领核验」完成耳机核验与交付。在「领取与申诉」处理拿错后的归还。</li>
+      <li>从学生端「校园服务」打开「失物保管点」，可按步行路线找最近的拟设点。</li>
+      <li>用后台「保管点管理」修改演示地址，再回学生端刷新查看。</li>
+    </ol>
+    <div class="actions">
+      <form method="post" action="/reset-demo"><button class="btn">重置本次演示</button></form>
+      <a href="https://github.com/Trx1435/xiaoyuanxiangmu">查看原项目源码</a>
+    </div>
+  </section>
+</main>
+</body></html>

@@ -6,6 +6,8 @@ import { samplePickupPosition } from './gps.mjs';
 import { showPanel } from './shell.mjs';
 import { campusDataScope, setCampusDataScope } from './campus-data-scope.mjs';
 import { setupItemFields } from './campus-item-fields.mjs';
+import { pickupAssessment,pickupPointLabel,pickupPointStatus } from './pickup-policy.mjs';
+import { offlineCampus,readPickupSettings } from './pickup-client.mjs';
 import { itemName } from './lost-tracker-features.mjs';
 
 const modes = [
@@ -15,8 +17,8 @@ const modes = [
 ];
 const formTitles = {lost:'登记失物',found:'登记拾获',repair:'登记报修'};
 const competitionDemo = document.body.dataset.demo==='true';
-const browserOnly = competitionDemo || location.protocol==='file:' ||
-  (['127.0.0.1','localhost'].includes(location.hostname)&&new URLSearchParams(location.search).has('local-scans'));
+const interactiveReview=document.documentElement.dataset.review==='interactive';
+const browserOnly = offlineCampus();
 const localKey = competitionDemo?'kewen-competition-demo-v1':'kewen-campus-records-v1';
 
 async function request(path,body) {
@@ -78,26 +80,35 @@ export const campusRecords = {
 };
 const storage = campusRecords;
 
-export function setupCampusAssistant({showLocation,showChatPlace,currentLocation,updateLostPins,showLostOverview,showRoute,editPin,openAccount,claimRecord}) {
+export function setupCampusAssistant({showLocation,showChatPlace,currentLocation,updateLostPins,showLostOverview,showRoute,editPin,openAccount,accountStatus,claimRecord,pickupAction}) {
   const $ = id=>document.getElementById(id);
   const panel = $('services'), results = $('service-results'), status = $('service-status');
   const search = $('service-query'), form = $('service-compose'), locationSelect = $('report-location');
+  const repairAccess=$('service-repair-access'), repairSearch=$('report-location-search');
   const message = $('report-message'), save = $('save-report');
   const switches = new Map();
   const inputs = new Map();
   const found = $('register-found'), first = $('register-first');
+  const findFound=$('show-found-records');
+  const pickupFields=$('report-pickup-fields'), pointSelect=$('report-pickup-point'), pickupRoute=$('report-pickup-route');
   const lostFilters=$('lost-filters'), lostColor=$('lost-color'), lostKind=$('lost-kind'), demo=$('lost-demo');
   const includeClosed=$('lost-include-closed');
   const lostPlace=$('lost-place'), lostDate=$('lost-date');
   let mode = modes[0];
   let reportKind, attempt, listing = 0, saving = false;
+  let pickupSettings,pointsLoading=false;
   let pinnedLocation='', pinnedRecord='', lostVisible=false, formPin=null, sampling=null;
   const lostCache=new Map();
   const freshness=15000;
   let refreshTimer;
+  let manuallySelectedScope=false, scopeRequest=0;
   const pinStatus=$('report-pin-status'), pinGps=$('report-gps');
   const syncItemFields=setupItemFields(form,{optional:true});
-  demo.checked=campusDataScope()==='demo';
+  if (interactiveReview) {
+    $('lost-demo-control').hidden=true;
+    setCampusDataScope('live');
+  }
+  demo.checked=!interactiveReview&&campusDataScope()==='demo';
   const listItem = (title,body,metadata,kind) => {
     const card = document.createElement('li');
     card.className='service-result';
@@ -186,10 +197,35 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
 
   function renderRecord(item) {
     const where = byLocation.get(canonicalLocationId(item.locationId));
-    const label = [recordKinds[item.kind],item.closedAt?'已结束':'已登记',demo.checked&&mode.id==='lost-found'?'示例':ticketFor(item),item.date,where?.name??'地点待确认'].join(' · ');
-    const actions = listItem(item.title,item.details,label,item.kind);
+    const repairStatus={submitted:'待受理',in_progress:'处理中',resolved:'已完成',rejected:'已退回',closed:'已结束'}[item.repairStatus];
+    const label = [recordKinds[item.kind],repairStatus??(item.closedAt?'已结束':'已登记'),demo.checked&&mode.id==='lost-found'?'示例':ticketFor(item),item.date,where?.name??'地点待确认'].join(' · ');
+    const body=[item.details,item.repairNote&&'处理进度：'+item.repairNote].filter(Boolean).join(' · ');
+    const actions = listItem(item.title,body,label,item.kind);
     if (item.itemKey) actions.parentElement.querySelector('small').textContent+=' · '+itemName(item.itemKey);
-    if (item.canClaim&&!demo.checked) addAction(actions,'申请认领',()=>claimRecord(item));
+    if (item.kind==='found'&&!item.closedAt) {
+      const card=actions.parentElement;
+      let indicator='';
+      if (demo.checked) indicator='只读示例';
+      else if (item.claimStatus) indicator={pending:'我的申请待审核',approved:'我的申请已通过',rejected:'我的申请已退回',handed:'已现场交付'}[item.claimStatus];
+      else if (item.claimReserved) indicator='待失主领取';
+      else if (item.canClose) indicator='你登记的拾物';
+      else if (item.canClaim) {
+        const button=addAction(actions,'申请认领',()=>claimRecord(item));
+        button.className='service-primary';
+      }
+      if (item.canCollect&&!demo.checked) addAction(actions,'我要领取',()=>pickupAction(item,'pickup')).className='service-primary';
+      if (indicator) card.querySelector('small').append(' · '+indicator);
+    }
+    if (item.kind==='found'&&item.pickupPolicy) {
+      const details=actions.parentElement.querySelector('small');
+      details.append(item.pickupPolicy==='protected'?' · 贵重或重要物品':' · 普通物品');
+      if (item.custodyPoint) {
+        const point=item.custodyPoint;
+        details.append(' · '+pickupPointLabel(point)+'（'+pickupPointStatus(point)+'）'+(point.hours?' · '+point.hours:''));
+        if (point.status!=='paused') addAction(actions,'导航到保管点',()=>showRoute(point.routeId??point.id));
+      }
+      if (item.canAppeal&&!demo.checked) addAction(actions,'申诉领错',()=>pickupAction(item,'appeal'));
+    }
     if (mode.id==='lost-found'&&(where||item.pin)) {
       addAction(actions,'地图定位',()=>showChatPlace(where?.id??'',{label:item.title,pin:item.pin,demo:demo.checked}));
     }
@@ -201,7 +237,7 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
     if (item.pin) {
       const detail=actions.parentElement.querySelector('p');
       detail.hidden=false;
-      detail.textContent=[item.details,'已确认地图红点'].filter(Boolean).join(' · ');
+      detail.textContent=[body,'已确认地图红点'].filter(Boolean).join(' · ');
     }
     if (item.canClose) {
       const close=addAction(actions,'标记结束',async()=>{
@@ -258,12 +294,16 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
     for (const [id,button] of switches) button.setAttribute('aria-pressed',String(id===mode.id));
     $('service-query-label').textContent=mode.label;
     search.placeholder=mode.example;
-    $('services').querySelector('h2').textContent=mode.id==='lost-found'?'失物查找':'校园登记';
-    if (!browserOnly) $('service-scope').textContent=mode.id==='lost-found'?'查看最近登记和地图标点。':'查找地点或登记校园问题。';
+    $('services').querySelector('h2').textContent={location:'找地点','lost-found':'失物查找',repair:'校园报修'}[mode.id];
+    if (!browserOnly) $('service-scope').textContent={location:'按楼栋或房间号搜索。','lost-found':'捡到物品点「我捡到了」。找到自己的拾物记录，点卡片上的「申请认领」。',
+      repair:'在校园站内登记设施问题，提交后可用编号查询。'}[mode.id];
     search.value=inputs.get(mode.id)??'';
     $('service-actions').hidden=mode.id==='location';
-    first.textContent=mode.id==='repair'?'登记报修':'登记失物';
+    first.textContent=mode.id==='repair'?'新建报修':'我丢了';
+    first.hidden=false;
+    repairAccess.hidden=true;
     found.hidden=mode.id!=='lost-found';
+    findFound.hidden=mode.id!=='lost-found';
     lostFilters.hidden=mode.id!=='lost-found';
     if (!saving) form.hidden=true;
     if (mode.id==='lost-found'&&!panel.hidden) {
@@ -274,6 +314,43 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
   }
 
   let afterSave;
+  let repairRequest=0;
+
+  function setLocations(filter='',selected='') {
+    const matches=filter?locationResults(filter):locations;
+    const options=matches.length||!filter?matches:locations.filter(entry=>entry.name.includes(filter));
+    locationSelect.replaceChildren(new Option(options.length?'请选择地点':'未找到匹配楼栋',''),
+      ...options.map(entry=>new Option(entry.name,entry.id)));
+    locationSelect.value=options.some(entry=>entry.id===selected)?selected:'';
+  }
+
+  async function openRepair(placeId,draft,callback) {
+    if (saving) return;
+    if (mode.id!=='repair') chooseMode(modes[2]);
+    openServices();
+    form.hidden=true;
+    first.hidden=false;
+    repairAccess.hidden=true;
+    const id=++repairRequest;
+    let approved=browserOnly;
+    if (!approved) {
+      repairAccess.hidden=false;
+      repairAccess.textContent='正在确认报修权限…';
+      try { approved=await accountStatus()==='approved'; }
+      catch(error) {
+        if (id===repairRequest&&!panel.hidden&&mode.id==='repair') repairAccess.textContent=error.message;
+        return;
+      }
+    }
+    if (id!==repairRequest||panel.hidden||mode.id!=='repair') return;
+    if (!approved) {
+      repairAccess.textContent='请在个人中心登录并完成身份审核，再提交校园报修。';
+      return;
+    }
+    repairAccess.hidden=true;
+    showReport('repair',placeId,draft,callback);
+  }
+
   function showReport(kind,placeId='',draft=null,callback=null) {
     if (saving) return;
     openServices();
@@ -288,16 +365,31 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
     afterSave=callback;
     form.reset();
     const isItem=kind!=='repair';
+    $('report-location-filter').hidden=isItem;
+    setLocations('',placeId);
+    first.hidden=!isItem;
     $('report-item-category').hidden=!isItem;
     form.elements.itemKey.disabled=!isItem;
     $('report-custody-note').hidden=kind!=='found';
     form.elements.custodyNote.disabled=kind!=='found';
+    pickupFields.hidden=kind!=='found';
+    form.elements.estimatedValue.disabled=kind!=='found';
+    form.elements.details.required=false;
     syncItemFields();
     form.hidden=false;
     message.hidden=true;
     $('service-form-title').textContent=formTitles[kind];
     $('report-title-label').textContent=kind==='repair'?'设施或问题':'物品名称';
-    $('report-hint').textContent = kind==='repair' ? '保存到本站的报修清单。' : '可填写颜色、外观和最后出现位置。';
+    form.elements.title.placeholder=isItem?'':'例如 走廊照明不亮';
+    $('report-details-label').textContent=isItem?'公开说明':'具体位置和故障情况（本人和值班员可见）';
+    form.elements.details.placeholder=isItem?'':'例如 3 楼东侧，靠近 301 教室。';
+    $('report-hint').textContent = {
+      repair:'保存到本站的报修清单。',
+      found:'公开说明写大致地点和保管方式。独有特征请填在核验栏，留给值班员比对。',
+      lost:'可填写颜色、外观和最后出现位置。'
+    }[kind];
+    $('report-date-label').firstElementChild.textContent=kind==='found'?'拾获日期':'发生日期';
+    save.textContent=kind==='found'?'提交拾获登记':kind==='lost'?'提交失物登记':'提交报修';
     locationSelect.options[0].textContent=kind==='repair'?'请选择地点':'地点待确认';
     locationSelect.required=kind==='repair';
     locationSelect.value=byLocation.has(placeId)?placeId:'';
@@ -307,7 +399,77 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
       form.elements.title.value=draft.title;
       form.elements.details.value=draft.details;
     }
-    form.elements.title.focus();
+    if (kind==='found') void refreshPickupOptions();
+    else updatePickupPreview();
+    (isItem||placeId?form.elements.title:repairSearch).focus();
+  }
+
+  pointSelect.add(new Option('按拾获地点推荐',''));
+  async function refreshPickupOptions() {
+    pointsLoading=true;
+    pickupSettings=null;
+    updatePickupPreview();
+    const selected=pointSelect.value;
+    try {
+      pickupSettings=await readPickupSettings();
+      pointSelect.replaceChildren(new Option('按拾获地点推荐',''),...pickupSettings.points
+        .map(point=>new Option(pickupPointLabel(point)+'（'+pickupPointStatus(point)+'）',point.id)));
+      if (pickupSettings.points.some(point=>point.id===selected)) pointSelect.value=selected;
+    } catch {}
+    finally {pointsLoading=false;updatePickupPreview();}
+  }
+  function updatePickupPreview() {
+    if (reportKind!=='found') {
+      pointSelect.disabled=true;
+      return;
+    }
+    const label=$('report-pickup-category');
+    if (!pickupSettings) {
+      $('report-pickup-location').hidden=true;
+      pointSelect.disabled=true;
+      pickupRoute.hidden=true;
+      label.textContent=pointsLoading?'正在读取保管点与分级规则…':'暂时无法读取保管点。重新打开发现登记可重试。';
+      return;
+    }
+    try {
+      const title=form.elements.title.value;
+      const info=pickupAssessment({
+        title,itemKey:form.elements.itemKey.value,locationId:locationSelect.value,pin:formPin,
+        estimatedValue:form.elements.estimatedValue.value,pickupPointId:pointSelect.value
+      },null,pickupSettings);
+      const secure=info.tier==='protected', point=info.pickupPoint;
+      $('report-pickup-location').hidden=!secure;
+      pointSelect.disabled=!secure;
+      pointSelect.required=secure&&!point;
+      pickupRoute.hidden=!point;
+      pickupRoute.onclick=point?()=>showRoute(point.routeId??point.id):null;
+      form.elements.details.required=!secure;
+      form.elements.details.placeholder=secure?'公开说明可写拾获地点。私密特征填在下方。':'例如 第二食堂出口的长凳旁。';
+      const reference=$('report-price-reference');
+      const official=/airpods|苹果耳机/i.test(title)?'https://www.apple.com.cn/shop/buy-airpods':
+        /iphone|苹果手机/i.test(title)?'https://www.apple.com.cn/shop/buy-iphone':'';
+      reference.hidden=!official;
+      if (official) reference.href=official;
+      label.textContent=secure?
+        ['贵重或重要 · '+info.reason,point?'保管点 '+pickupPointLabel(point):'请选择可收件的保管点'].join(' '):
+        '普通物品 · 写清具体放置位置，失主拿到后可直接确认领取。';
+    } catch(error) {label.textContent=error.message;}
+  }
+  for (const input of [form.elements.title,form.elements.itemKey,form.elements.estimatedValue,pointSelect]) {
+    input.addEventListener('input',updatePickupPreview);
+    input.addEventListener('change',updatePickupPreview);
+  }
+
+  async function openItemReport(kind,placeId,draft,callback) {
+    if (!browserOnly) {
+      try {
+        if (await accountStatus()!=='approved') {
+          openAccount('请登录并完成校园身份审核，再提交校园登记。');
+          return;
+        }
+      } catch(error) {openAccount(error.message);return;}
+    }
+    showReport(kind,placeId,draft,callback);
   }
 
   function guessedLocation() {
@@ -315,11 +477,7 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
     return locationResults(search.value)[0]?.id??existing??'';
   }
 
-  $('show-services').addEventListener('click',()=>{
-    openServices();
-    if (mode.id!=='repair') chooseMode(modes[2]);
-    showPanel('services','show-services');
-  });
+  $('show-services').addEventListener('click',()=>void openRepair(currentLocation()?.id??''));
   document.addEventListener('campus-panel',event=>{
     if (event.detail!=='services') hideLostPins();
     else if (mode.id==='lost-found'&&!lostVisible&&$('workspace').dataset.panel==='lost') enterLostMap();
@@ -328,11 +486,13 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
     const button = addAction($('service-modes'),item.name,()=>chooseMode(item));
     switches.set(item.id,button);
   }
-  locationSelect.add(new Option('地点待确认',''));
-  for (const entry of locations) {
-    locationSelect.add(new Option(entry.name,entry.id));
-    lostPlace.add(new Option(entry.name,entry.id));
-  }
+  setLocations();
+  for (const entry of locations) lostPlace.add(new Option(entry.name,entry.id));
+  repairSearch.addEventListener('input',()=>{
+    const previous=locationSelect.value;
+    setLocations(repairSearch.value.trim(),previous);
+    if (previous!==locationSelect.value) {formPin=null;pinStatus.textContent='';}
+  });
   if (browserOnly) $('service-scope').textContent=competitionDemo?'参赛示例数据。你填写的演示登记保存在此浏览器。':'离线版的登记保存在当前浏览器。';
   $('service-search').addEventListener('submit',event=>{event.preventDefault(); void runQuery();});
   for (const control of [lostColor,lostKind,lostPlace,lostDate,includeClosed]) control.addEventListener('change',()=>{
@@ -340,9 +500,12 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
     pinnedRecord='';
     void runQuery(true);
   });
-  demo.addEventListener('change',()=>setCampusDataScope(demo.checked?'demo':'live'));
+  demo.addEventListener('change',()=>{
+    manuallySelectedScope=true;
+    setCampusDataScope(demo.checked?'demo':'live');
+  });
   document.addEventListener('campus-data-scope',event=>{
-    demo.checked=event.detail==='demo';
+    demo.checked=!interactiveReview&&event.detail==='demo';
     pinnedLocation='';
     pinnedRecord='';
     if (mode.id==='lost-found'&&!panel.hidden) void runQuery();
@@ -359,14 +522,25 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
     pinnedRecord='';
     void runQuery(true);
   });
-  first.addEventListener('click',()=>showReport(mode.id==='repair'?'repair':'lost',guessedLocation()));
-  found.addEventListener('click',()=>showReport('found',guessedLocation()));
+  first.addEventListener('click',()=>{
+    if (mode.id==='repair') void openRepair(guessedLocation());
+    else void openItemReport('lost',guessedLocation());
+  });
+  found.addEventListener('click',()=>void openItemReport('found',guessedLocation()));
+  findFound.addEventListener('click',()=>{
+    lostKind.value='found';
+    pinnedLocation=pinnedRecord='';
+    if (!interactiveReview&&!browserOnly&&demo.checked) {
+      void showSignedInRecords(true);
+    } else void runQuery(true);
+  });
   $('cancel-report').addEventListener('click',()=>{
-    if (!saving) {sampling?.abort();form.hidden=true;formPin=null;}
+    if (!saving) {sampling?.abort();form.hidden=true;formPin=null;first.hidden=false;}
   });
   locationSelect.addEventListener('change',()=>{
     formPin=null;
     pinStatus.textContent='';
+    updatePickupPreview();
   });
   async function choosePin(byGps) {
     if (!reportKind||saving) return;
@@ -383,9 +557,13 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
       showPanel('services',reportKind==='repair'?'show-services':'map-open-lost');
       if (selected) {
         formPin=selected.pin;
-        if (byLocation.has(selected.id)) locationSelect.value=selected.id;
+        if (byLocation.has(selected.id)) {
+          repairSearch.value='';
+          setLocations('',selected.id);
+        }
         else if (reportKind!=='repair') locationSelect.value='';
         pinStatus.textContent='位置已确认。保存后会写入登记。';
+        updatePickupPreview();
       } else if (!formPin) pinStatus.textContent='可选择楼栋或重新标点。';
     } catch(error) {
       if (!operation.signal.aborted) pinStatus.textContent=error.message;
@@ -398,6 +576,12 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if (saving) return;
+    if (reportKind==='found'&&!pickupSettings) {
+      message.hidden=false;
+      message.textContent='正在重新读取保管点。载入后请核对再提交。';
+      void refreshPickupOptions();
+      return;
+    }
     saving=true;
     save.disabled=true;
     message.hidden=false;
@@ -406,27 +590,47 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
       const input = reportInput({kind:reportKind,...Object.fromEntries(new FormData(form)),pin:formPin});
       attempt ??= crypto.randomUUID();
       const record = await storage.save({...input,id:attempt,itemKey:form.elements.itemKey.value,
-        customName:form.elements.customName.value,custodyNote:form.elements.custodyNote.value});
+        customName:form.elements.customName.value,custodyNote:form.elements.custodyNote.value,
+        ...(reportKind==='found'&&{estimatedValue:form.elements.estimatedValue.value,pickupPointId:pointSelect.disabled?'':pointSelect.value})});
       if (!record?.id) throw new Error('保存结果暂时无法确认，请重试。');
       form.hidden=true;
+      first.hidden=false;
       formPin=null;
       search.value='';
-      if (record.kind!=='repair') setCampusDataScope('live');
+      if (record.kind!=='repair') {
+        lostKind.value=record.kind;
+        for (const field of [lostColor,lostPlace,lostDate]) field.value='';
+        pinnedLocation=pinnedRecord='';
+        setCampusDataScope('live');
+      }
       await runQuery();
-      status.textContent='已保存「'+record.title+'」'+ticketFor(record)+'。'+status.textContent;
+      status.textContent='已保存「'+record.title+'」 · 编号 '+ticketFor(record)+'。'+status.textContent;
       const complete = afterSave;
       afterSave=null;
       complete?.(record);
     } catch(error) { message.textContent=error.message; }
     finally { saving=false; save.disabled=false; }
   });
+  async function showSignedInRecords(prompt=false) {
+    if (!demo.checked||interactiveReview||browserOnly) return;
+    const request=++scopeRequest;
+    try {
+      const approved=await accountStatus()==='approved';
+      if (request!==scopeRequest||mode.id!=='lost-found'||panel.hidden) return;
+      if (approved&&(prompt||!manuallySelectedScope)) setCampusDataScope('live');
+      else if (prompt) openAccount('请登录并完成校园身份审核，即可查看可认领拾物和提交申请。');
+    } catch(error) {if(prompt&&request===scopeRequest) status.textContent=error.message;}
+  }
   chooseMode(mode);
-  return {showReport,open:openServices,hideLostPins,openLost({query='',demo:sample,kind='lost'}={}) {
+  return {showReport(kind,placeId,draft,callback) {
+    if (kind==='repair') return openRepair(placeId,draft,callback);
+    return openItemReport(kind,placeId,draft,callback);
+  },open:openServices,hideLostPins,openLost({query='',demo:sample,kind='all'}={}) {
     const parsed=lostMapQuery(query);
     lostColor.value=parsed.color;
-    lostKind.value=kind;
-    if (sample!==undefined) setCampusDataScope(sample?'demo':'live');
-    demo.checked=campusDataScope()==='demo';
+    lostKind.value=['all','found','lost'].includes(kind)?kind:'all';
+    if (sample!==undefined&&!interactiveReview) setCampusDataScope(sample?'demo':'live');
+    demo.checked=!interactiveReview&&campusDataScope()==='demo';
     lostPlace.value='';
     lostDate.value='';
     includeClosed.checked=false;
@@ -438,5 +642,6 @@ export function setupCampusAssistant({showLocation,showChatPlace,currentLocation
     openServices();
     if (mode.id!=='lost-found') chooseMode(modes[1]);
     else if (wasVisible) enterLostMap();
+    if (sample===undefined&&!manuallySelectedScope) void showSignedInRecords();
   }};
 }
