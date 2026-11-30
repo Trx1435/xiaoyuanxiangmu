@@ -34,6 +34,12 @@ const DB={prepare(query){
 window.fetch=async(input,options)=>{
   const url=new URL(input instanceof Request?input.url:input,location.href);
   if (url.origin!==location.origin||!/^\/(?:admin\/)?api\//.test(url.pathname)) return nativeFetch(input,options);
+  if (__REVIEW_MODEL_ENDPOINT__&&/^\/api\/(agent|study-plan|coach-plan)$/.test(url.pathname)) {
+    const endpoint=__REVIEW_MODEL_ENDPOINT__.replace(/\/$/,'')+'/'+url.pathname.split('/').at(-1);
+    const request=new Request(input instanceof Request?input:url,options);
+    return nativeFetch(endpoint,{method:request.method,headers:request.headers,
+      body:request.body?await request.text():undefined,signal:request.signal,credentials:'omit'});
+  }
   if (url.pathname==='/admin/api/admin/config') {
     const response=await demoApi(DB,new Request(url),url,role);
     const config=await response.json();

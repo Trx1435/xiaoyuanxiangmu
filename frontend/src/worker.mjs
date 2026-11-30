@@ -1,7 +1,7 @@
 import { campusHtml, campusModel } from './worker-assets.mjs';
 import { byLocation, canonicalLocationId, locationPath, locationResults, recordResults, reportInput } from './campus-services.mjs';
 import { inferCampusTurn, inferCoachPlan, inferPickupImportance, inferStudyPlan, modelConfigured } from './model-api.mjs';
-import { findPickedUp, todayAtCampus } from './agent-core.mjs';
+import { findPickedUp, readAgentRequest, todayAtCampus } from './agent-core.mjs';
 import { readPlanRequest } from './study-plan.mjs';
 import { validateBrief } from './planner-core.mjs';
 import { trackerApi } from './lost-tracker-api.mjs';
@@ -162,10 +162,9 @@ async function api(request,url,env,userId) {
     if (!modelConfigured(env)) return errorResponse('站点尚未配置模型 API。',503);
     const raw = await request.text();
     if (raw.length>2400) return errorResponse('对话内容过长。',413);
-    let message;
-    try { message=JSON.parse(raw)?.message; } catch { return errorResponse('对话内容无效。',400); }
-    if (typeof message!=='string'||!message.trim()||message.length>360) return errorResponse('请输入 1 到 360 个字。',400);
-    try { return json({turn:await inferCampusTurn(env,message)}); }
+    let input;
+    try { input=readAgentRequest(JSON.parse(raw)); } catch { return errorResponse('请输入 1 到 360 个字。',400); }
+    try { return json({turn:await inferCampusTurn(env,input.message,fetch,input.context)}); }
     catch { return errorResponse('模型服务暂时不可用。',502); }
   }
   if (url.pathname==='/api/study-plan') {

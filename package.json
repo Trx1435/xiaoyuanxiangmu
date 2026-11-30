@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node frontend/build.mjs",
     "build:review": "npm run build && node tools/online-review/build.mjs",
+    "build:model-review": "node tools/model-review/build.mjs",
     "prestart": "node frontend/build.mjs",
     "start": "node --env-file-if-exists=.env tools/start.mjs",
     "pretest": "node frontend/build.mjs",

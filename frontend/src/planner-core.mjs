@@ -70,7 +70,9 @@ export function readPlanBrief(text,kind,previous={},today=campusDay()) {
   const end=date||(span>0?addDays(start,span-1):relativeEnd||previous.end||(['course','weekly'].includes(kind)?addDays(start,6):''));
   const duration=halfHour?30+(halfHour[1]?number(halfHour[1])*60:0)
     :clock?number(clock[1])*(clock[2]==='小时'?60:1):previous.duration??(['course','weekly'].includes(kind)?25:0);
-  const goal=(previous.goal&&previous.goal!==message?previous.goal+'；'+message:message).slice(0,280);
+  const latest=message.slice(0,280);
+  const earlier=previous.goal&&previous.goal!==message?previous.goal.slice(0,Math.max(0,279-latest.length)):'';
+  const goal=earlier?earlier+'；'+latest:latest;
   const weekdays=/工作日|周一到周五|周一至周五/.test(message);
   const weekends=/(?:只在|仅在|只安排)?(?:周末|双休日)(?:每天|安排|学习|复习|做题|[，。\s]|$)/.test(message);
   return {kind,goal,start,end,duration,

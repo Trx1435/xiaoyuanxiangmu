@@ -47,7 +47,7 @@ export async function makeCoachDraft(brief) {
   const request=validateBrief({...brief,courses:[...new Set(schedule.courses.map(course=>course.name))]});
   let blueprint, source='模型生成';
   try {
-    const response=await fetch('/api/coach-plan',{method:'POST',signal:AbortSignal.timeout(14500),
+    const response=await fetch('/api/coach-plan',{method:'POST',signal:AbortSignal.timeout(18500),
       headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
     if (!response.ok) throw new Error('No planner response');
     blueprint=validateBlueprint((await response.json()).blueprint);

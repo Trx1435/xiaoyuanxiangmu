@@ -21,8 +21,8 @@ async function requestModelJson(env,messages,maxTokens,request) {
   return result.choices?.[0]?.message?.content;
 }
 
-export async function inferCampusTurn(env,message,request=fetch) {
-  return cleanTurn(await requestModelJson(env,modelMessages(message),320,request));
+export async function inferCampusTurn(env,message,request=fetch,context) {
+  return cleanTurn(await requestModelJson(env,modelMessages(message,context),320,request));
 }
 
 export async function inferStudyPlan(env,input,request=fetch) {

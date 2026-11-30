@@ -23,8 +23,19 @@ export const modelInstructions = [
   '示例「G1四楼走廊的灯不亮」输出 {"intent":"repair","item":"照明灯","color":"","place":"G1","date":"","detail":"四楼走廊，灯不亮","ticket":""}。',
 ].join('\n');
 
-export function modelMessages(message) {
-  return [{role:'system',content:modelInstructions},{role:'user',content:message}];
+export function readAgentRequest(value) {
+  const {message,context}=value??{};
+  if (typeof message!=='string'||!message.trim()||message.length>360) throw Error('请输入 1 到 360 个字。');
+  const prior=context&&typeof context==='object'&&!Array.isArray(context)
+    ?Object.fromEntries(['intent','item','color','place'].filter(key=>typeof context[key]==='string'&&context[key])
+      .map(key=>[key,context[key].slice(0,70)])):undefined;
+  return {message:message.trim(),context:prior};
+}
+
+export function modelMessages(message,context) {
+  return [{role:'system',content:modelInstructions+
+    '\n如果提供了已知对话状态，仅用来理解当前消息，仍只输出本轮新增或变更的字段。'},
+    {role:'user',content:JSON.stringify({当前消息:message,已知对话状态:context})}];
 }
 
 export function cleanTurn(value) {

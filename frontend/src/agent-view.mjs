@@ -20,7 +20,8 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
   const panel=$('campus-chat'), log=$('chat-log'), input=$('chat-input'), status=$('chat-status');
   const send=$('chat-send'), gps=$('chat-gps'), reset=$('chat-reset');
   const threadList=$('chat-threads'), historyToggle=$('chat-history-toggle');
-  let state=blankState(), selectedPlace='', kind='', sequence=0;
+  let state=blankState(), selectedPlace='', sequence=0, replying=false;
+  let nextMessage='';
   let coachBrief=null, activeSkill='', plannerStart='';
   let threads=[], current;
   try {
@@ -126,6 +127,8 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
   function loadThread(thread) {
     persist();
     sequence++;
+    replying=false;
+    nextMessage='';
     current=thread;
     state={...blankState(),...thread.state};
     coachBrief=thread.coachBrief??null;
@@ -140,7 +143,7 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
     }
     log.scrollTop=log.scrollHeight;
     input.value='';
-    send.disabled=false;
+    send.textContent='发送';
     $('chat-examples').hidden=Boolean(thread.entries.length);
     renderSelectedPlace();
     setHistory(false);
@@ -316,8 +319,7 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
       persist();
       return;
     }
-    send.disabled=true;
-    const seq=++sequence;
+    const seq=sequence;
     notice('正在整理阶段和空闲时段…');
     try {
       const draft=await makeCoachDraft(coachBrief);
@@ -340,24 +342,21 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
       }
       action(card,'预览和修改日期',{type:'planEdit',draft});
       if (draft.plan.tasks.length) action(card,'加入我的计划',{type:'planSave',draft});
-      coachBrief=null;
+      plannerStart='';
       notice('');
       log.scrollTop=log.scrollHeight;
     } catch(error) {
       if (seq===sequence) notice(error.message);
-    } finally {
-      if (seq===sequence) {send.disabled=false;input.focus({preventScroll:true});persist();}
-    }
+    } finally {if (seq===sequence) persist();}
   }
 
-  async function submit(text) {
-    if (!text || send.disabled) return;
+  async function respond(text,seq) {
     open(false);
-    input.value='';
     $('chat-examples').hidden=true;
     add(text,'你');
     const query=normalize(text);
-    const followup=/(?:分钟|小时|\d月|\d日|[一二两三四五六七八九十\d](?:周|天)|工作日|周末)/.test(text);
+    const followup=/(?:分钟|小时|\d月|\d日|[一二两三四五六七八九十\d](?:周|天)|工作日|周末|^(?:把|改|换|延长|缩短|再|只|先|每天)|^这(?:个|份)计划)/.test(text)&&
+      !/丢了|捡到|失物|报修|怎么走|导航|课表在哪/.test(text);
     const planType=planIntent(text)||(followup&&coachBrief?.kind)||(plannerStart?'weekly':'');
     if (planType) {
       await handleCoach(text,planType);
@@ -399,16 +398,16 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
         return;
       }
     }
-    send.disabled=true;
-    const seq=++sequence;
     try {
       let parsed=null, apiFailed=false;
       const direct=advanceTurn(state,text,null,{placeId:selectedPlace});
       const isDirect=nextAction(direct).search&&(direct.item!==state.item||/色(?:的)?(?:东西|物品)?[吗吧。！!？?]*$/.test(text));
-      if (!isDirect) kind ||= await inferenceKind();
-      if (!isDirect&&kind==='api') {
+      if (!isDirect&&await inferenceKind()==='api'&&seq===sequence) {
         notice('正在理解这句话…');
-        try {parsed=await extractTurn(text);}
+        try {
+          const {intent,item,color,locationId}=state;
+          parsed=await extractTurn(text,{intent,item,color,place:byLocation.get(locationId)?.name});
+        }
         catch {apiFailed=true;}
       }
       if (seq!==sequence) return;
@@ -420,9 +419,38 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
       if (seq!==sequence) return;
       notice('对话未处理');
       button(add(error.message||'模型或登记服务暂时不可用。','系统'),'打开手动查询与登记',showManual);
-      input.value=text;
+    }
+  }
+
+  async function submit(text) {
+    if (!text) return;
+    if (replying) {
+      if (nextMessage) {notice('已有一条消息在等待发送，请先等上一条回复。');return;}
+      nextMessage=text;
+      input.value='';
+      notice('这条消息已排队，上一条结束后会自动发送。');
+      return;
+    }
+    input.value='';
+    replying=true;
+    const seq=++sequence;
+    send.textContent='发送追问';
+    try {await respond(text,seq);}
+    catch(error) {
+      if (seq===sequence) {add(error.message||'暂时无法处理，可以再试一次。','系统');notice('');}
     } finally {
-      if (seq===sequence) {send.disabled=false;input.focus({preventScroll:true});}
+      if (seq===sequence) {
+        replying=false;
+        send.textContent='发送';
+        const queued=nextMessage;
+        nextMessage='';
+        if (queued) {
+          const unsent=input.value;
+          void submit(queued);
+          input.value=unsent;
+        }
+        input.focus({preventScroll:true});
+      }
     }
   }
 
@@ -440,9 +468,11 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
     shortcut.addEventListener('click',()=>{
       if (activeSkill!==shortcut.dataset.skill) {
         sequence++;
+        replying=false;
+        nextMessage='';
         coachBrief=null;
         state=blankState();
-        send.disabled=false;
+        send.textContent='发送';
         activeSkill=shortcut.dataset.skill;
         notice('');
         paintSkill();
@@ -497,7 +527,6 @@ export function setupCampusChat({showLocation,showChatPlace,editPin,showGps,show
     } finally {gps.disabled=false;}
   });
   void inferenceKind().then(result=>{
-    kind=result;
     $('chat-model').textContent=result==='api'?'模型 API 已配置':'基础校园对话';
   });
   return {open,usePlace,openPlanner};

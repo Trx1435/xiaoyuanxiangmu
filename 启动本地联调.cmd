@@ -7,6 +7,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-node tools/start-review.mjs
+node --env-file-if-exists=.env tools/start-review.mjs
 if errorlevel 1 pause
 popd

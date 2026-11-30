@@ -208,7 +208,7 @@ export function setupStudyTools({openSchedule,openRoute,openChatPlanner}) {
     let plan, ai=false;
     try {
       const response=await fetch('/api/study-plan',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(input),signal:AbortSignal.timeout(14500)});
+        body:JSON.stringify(input),signal:AbortSignal.timeout(18500)});
       if (!response.ok) throw new Error('Study plan service unavailable');
       plan=(await response.json()).plan;
       if (!Array.isArray(plan?.sessions)) throw new Error('Invalid study plan');

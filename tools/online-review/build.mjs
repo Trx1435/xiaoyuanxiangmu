@@ -8,9 +8,17 @@ const paths={
   review:new URL('./',import.meta.url)
 };
 const text=(base,file)=>readFile(new URL(file,paths[base]),'utf8');
+const modelEndpoint=process.env.CAMPUS_REVIEW_MODEL_ENDPOINT??'';
+if (modelEndpoint) {
+  const endpoint=new URL(modelEndpoint);
+  if (endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash) {
+    throw Error('CAMPUS_REVIEW_MODEL_ENDPOINT must be an HTTPS URL without credentials, query or fragment.');
+  }
+}
 const result=await build({
   entryPoints:[fileURLToPath(new URL('browser-review.mjs',import.meta.url))],
-  bundle:true,write:false,platform:'browser',minify:true,format:'iife'
+  bundle:true,write:false,platform:'browser',minify:true,format:'iife',
+  define:{__REVIEW_MODEL_ENDPOINT__:JSON.stringify(modelEndpoint)}
 });
 const insertScript=js=>'<script>'+js.replaceAll(/<\/script/ig,'<\\/script')+'</script>';
 const bridge=insertScript(result.outputFiles[0].text);
